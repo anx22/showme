@@ -33,21 +33,24 @@ const CASES = {
 // What a lane stands for decides its colour: computing, storing or moving data.
 const ROLE = { core: "compute", gpu: "compute", clock: "compute", vram: "memory", pcie: "io", drive: "io" };
 
-// Icons on a 24 unit grid. o: outline, d: details, g: dot fields [x, y, columns, rows], 2.2 apart.
+// Icons on a 24 unit grid, lines only. o: outline, d: details, a: accent in the colour of the role.
 const pins = (n, a, b, at) => Array.from({ length: n }, (_, i) => at((a + (b - a) * i / (n - 1)).toFixed(2))).join("");
 const FINGERS = [2, 7.5, 13, 18.5];
 const ICONS = {
   core: { o: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-14a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z",
-    d: pins(6, 6.5, 17.5, v => `M${v} 4v-2M${v} 20v2M4 ${v}h-2M20 ${v}h2`), g: [[7.6, 7.6, 5, 5]] },
+    d: pins(6, 6.5, 17.5, v => `M${v} 4v-2M${v} 20v2M4 ${v}h-2M20 ${v}h2`),
+    a: "M9 8.2h6a.8 .8 0 0 1 .8 .8v6a.8 .8 0 0 1-.8 .8h-6a.8 .8 0 0 1-.8-.8v-6a.8 .8 0 0 1 .8-.8z" },
   gpu: { o: "M3 5.5h18.5a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-18.5M.8 3.2h2.2v17.5",
-    d: pins(7, 5.5, 14, v => `M${v} 17v2.2`) + "M17.2 7.3a4 4 0 1 0 .01 0M17.2 10.3a1 1 0 1 0 .01 0", g: [[5.2, 8, 4, 4]] },
-  clock: { o: "M2 17.5h4.5v-11h5.5v11h5.5v-11h4.5", d: "", g: [] },
+    d: pins(7, 5.5, 14, v => `M${v} 17v2.2`) + "M5.5 8.3v6M7.3 8.3v6M9.1 8.3v6",
+    a: "M15.8 7.3a4 4 0 1 0 .01 0M15.8 10.3a1 1 0 1 0 .01 0" },
+  clock: { o: "", d: "", a: "M2 17.5h4.5v-11h5.5v11h5.5v-11h4.5" },
   vram: { o: "M7.5 1.5h9a1 1 0 0 1 1 1v19a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-19a1 1 0 0 1 1-1z",
-    d: pins(7, 4.2, 19.8, v => `M6.5 ${v}h-2.2M17.5 ${v}h2.2`), g: [[9.8, 4.3, 3, 8]] },
+    d: pins(7, 4.2, 19.8, v => `M6.5 ${v}h-2.2M17.5 ${v}h2.2`),
+    a: [4, 9.9, 15.8].map(y => `M9.7 ${y}h4.6a.5 .5 0 0 1 .5 .5v3.2a.5 .5 0 0 1-.5 .5h-4.6a.5 .5 0 0 1-.5-.5v-3.2a.5 .5 0 0 1 .5-.5z`).join("") },
   pcie: { o: FINGERS.map(x => `M${x + .6} 6.5h2.3a.6 .6 0 0 1 .6 .6v14a.6 .6 0 0 1-.6 .6h-2.3a.6 .6 0 0 1-.6-.6v-14a.6 .6 0 0 1 .6-.6z`).join(""),
-    d: "M1 3h22M1 2v2M23 2v2", g: FINGERS.map(x => [x + 1.75, 8.7, 1, 6]) },
+    d: "M1 3h22M1 2v2M23 2v2", a: FINGERS.map(x => `M${x + 1.75} 9v10.2`).join("") },
   drive: { o: "M4 5.2v13.8c0 1.7 3.6 2.8 8 2.8s8-1.1 8-2.8v-13.8M4 5.2c0-1.7 3.6-2.8 8-2.8s8 1.1 8 2.8s-3.6 2.8-8 2.8s-8-1.1-8-2.8z",
-    d: "M9.5 5.2c0-.5 1.1-.9 2.5-.9s2.5 .4 2.5 .9s-1.1 .9-2.5 .9s-2.5-.4-2.5-.9z", g: [[7.6, 11, 5, 4]] }
+    d: "M9.5 5.2c0-.5 1.1-.9 2.5-.9s2.5 .4 2.5 .9s-1.1 .9-2.5 .9s-2.5-.4-2.5-.9z", a: "M4 12c0 1.7 3.6 2.8 8 2.8s8-1.1 8-2.8" }
 };
 
 const root = document.querySelector(".recorder");
@@ -66,38 +69,24 @@ const clamp = v => Math.min(100, Math.max(0, v));
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const NS = "http://www.w3.org/2000/svg";
 
-const chambers = LANES.map((lane, k) => {
-  const { o, d, g } = ICONS[lane];
+const accents = LANES.map((lane, k) => {
+  const { o, d, a } = ICONS[lane];
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
-  const add = (tag, attrs) => {
-    const el = document.createElementNS(NS, tag);
-    for (const a in attrs) el.setAttribute(a, attrs[a]);
+  const line = (path, width, colour) => {
+    const el = document.createElementNS(NS, "path");
+    const attrs = { d: path, fill: "none", stroke: colour, "stroke-width": width, "stroke-linejoin": "round", "stroke-linecap": "round" };
+    for (const n in attrs) el.setAttribute(n, attrs[n]);
     svg.append(el);
     return el;
   };
-  const stroke = { fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" };
-  add("path", { ...stroke, d, stroke: "var(--ink-2)", "stroke-width": .55 });
-  add("path", { ...stroke, d: o, stroke: "var(--ink)", "stroke-width": .75 });
-  const spots = [];
-  g.forEach(([x, y, cols, rows]) => {
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) spots.push([x + c * 2.2, y + (rows - 1 - r) * 2.2, r]);
-  });
-  spots.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+  line(d, .52, "var(--ink-2)");
+  const accent = line(a, .63, `var(--${ROLE[lane]})`);
+  line(o, .73, "var(--ink)");
   names[k].prepend(svg);
-  return spots.map(([cx, cy]) => add("circle", { cx, cy }));
+  return accent;
 });
-
-function fillIcon(k, value) {
-  const dots = chambers[k];
-  const on = value > 0 ? Math.max(1, Math.round(value / 100 * dots.length)) : 0;
-  const colour = LANES[k] === active.cause ? "finding-fill" : ROLE[LANES[k]];
-  dots.forEach((dot, i) => {
-    dot.setAttribute("r", i < on ? .78 : .5);
-    dot.setAttribute("fill", `var(--${i < on ? colour : "ghost-dot"})`);
-  });
-}
 
 let shown = LANES.map(l => CASES.vram.data[l].map(clamp));
 let active = CASES.vram;
@@ -130,11 +119,11 @@ function draw(rows) {
     pen.fillRect(0, Math.round(k * lane), w, 1);
 
     const groups = { ghost: [], plain: [], marked: [] };
-    for (let c = 0; c < cols; c++) {
+    for (let c = 0; c < cols && ROLE[id] !== "memory"; c++) {
       const t = c / (cols - 1), level = at(row, t) / 100 * count;
       for (let r = 0; r < count; r++) {
         const part = Math.min(1, level - r);
-        const lit = ROLE[id] !== "memory" && (part >= .12 || (r === 0 && level > .035));
+        const lit = part >= .12 || (r === 0 && level > .035);
         groups[lit ? (t >= start ? "marked" : "plain") : "ghost"]
           .push([(c + .5) * gap, base - r * step, lit ? step * .375 * (.55 + .45 * Math.max(0, part)) : step * .13]);
       }
@@ -146,7 +135,7 @@ function draw(rows) {
       pen.fill();
     }
 
-    // Stored amounts change slowly and read better as a line.
+    // Stored amounts change slowly and read better as a plain line.
     if (ROLE[id] === "memory") {
       const y = t => base + step / 2 - at(row, t) / 100 * count * step;
       const trace = (from, to, c) => {
@@ -163,25 +152,16 @@ function draw(rows) {
 
   if (active.cause) {
     const involved = [active.cause, ...active.effect].map(l => LANES.indexOf(l));
-    pen.strokeStyle = colour("finding-fill");
-    pen.lineWidth = 2;
-    pen.setLineDash([3, 4]);
-    pen.beginPath();
-    pen.moveTo(start * w, Math.min(...involved) * lane + 2);
-    pen.lineTo(start * w, (Math.max(...involved) + 1) * lane);
-    pen.stroke();
-    pen.setLineDash([]);
+    const top = Math.min(...involved) * lane + 2;
+    pen.fillStyle = colour("finding-fill");
+    pen.fillRect(Math.round(start * w), top, 1, (Math.max(...involved) + 1) * lane - top);
   }
 }
 
 function readings() {
   const i = Number(time.value);
   const ago = N - 1 - i;
-  LANES.forEach((l, k) => { 
-    const value = clamp(active.data[l][i]);
-    values[k].textContent = Math.round(value);
-    fillIcon(k, value);
-  });
+  LANES.forEach((l, k) => { values[k].textContent = Math.round(clamp(active.data[l][i])); });
   cursor.style.left = `${i / (N - 1) * 100}%`;
   cursor.hidden = ago === 0;
   now.textContent = ago ? text.ago.replace("{s}", ago) : text.now;
@@ -195,6 +175,7 @@ function show(id) {
     names[k].classList.toggle("cause", l === active.cause);
     names[k].querySelector("span").dataset.mark = l === active.cause ? text.cases[id].mark : "";
     values[k].classList.toggle("cause", l === active.cause);
+    accents[k].setAttribute("stroke", `var(--${l === active.cause ? "finding-fill" : ROLE[l]})`);
   });
   say.textContent = text.cases[id].say;
   why.textContent = text.cases[id].why;

@@ -84,7 +84,7 @@ Development happens on an NVIDIA RTX 4080. Other graphics cards are untested so 
 
 ## Contributing
 
-Reports from other hardware are especially useful once a build is available. See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems [privately](SECURITY.md).
+Reports from other hardware are especially useful once a build is available. See [CONTRIBUTING.md](CONTRIBUTING.md). For security problems, please read [SECURITY.md](SECURITY.md) first.
 
 ## License
 

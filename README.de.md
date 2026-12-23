@@ -84,7 +84,7 @@ Entwickelt wird auf einer NVIDIA RTX 4080. Andere Grafikkarten sind bisher unget
 
 ## Mitmachen
 
-Sobald es einen Build gibt, helfen vor allem Rückmeldungen von anderer Hardware. Näheres steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Sicherheitsprobleme bitte [vertraulich melden](SECURITY.md).
+Sobald es einen Build gibt, helfen vor allem Rückmeldungen von anderer Hardware. Näheres steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Bei Sicherheitsproblemen bitte zuerst [SECURITY.md](SECURITY.md) (Englisch) lesen.
 
 ## Lizenz
 

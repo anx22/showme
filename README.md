@@ -1,3 +1,5 @@
+<img src="site/assets/icon.svg" alt="" width="96" height="96">
+
 # Show Me
 
 **See what is holding your workstation back.** Show Me is a native Windows 11 tray monitor for CPU, GPU, VRAM, PCIe, drives and network, made for 3D, rendering and video work. It puts every resource on one time axis and names the bottleneck.

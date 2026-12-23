@@ -12,7 +12,7 @@ a:hover { text-decoration-thickness: 2px; }
 .skip:focus { top: var(--s2); }
 
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s8); padding: var(--s6) var(--gutter); }
-.top .name { font-weight: 700; font-size: 1.25rem; text-decoration: none; margin-right: auto; }
+.top .name { display: inline-flex; align-items: center; gap: var(--s3); font-weight: 700; font-size: 1.25rem; text-decoration: none; margin-right: auto; }
 .top nav ul { display: flex; flex-wrap: wrap; gap: 0 var(--s6); }
 .top nav a { display: inline-block; padding: var(--s2) 0; text-decoration: none; font-size: 1rem; }
 .top nav a:hover { text-decoration: underline; }

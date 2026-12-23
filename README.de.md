@@ -1,3 +1,5 @@
+<img src="site/assets/icon.svg" alt="" width="96" height="96">
+
 # Show Me
 
 **Sieh, was deine Workstation ausbremst.** Show Me ist ein nativer Systemmonitor für die Traybar von Windows 11 und zeigt CPU, GPU, VRAM, PCIe, Laufwerke und Netzwerk. Gemacht ist er für 3D, Rendering und Videoschnitt: Alle Ressourcen liegen auf einer Zeitachse, und der Engpass wird benannt.

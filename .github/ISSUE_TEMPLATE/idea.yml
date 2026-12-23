@@ -1,0 +1,15 @@
+name: Idea
+description: Suggest a reading, a diagnosis or an improvement
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: In which situation would it help you?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should Show Me do?
+    validations:
+      required: true

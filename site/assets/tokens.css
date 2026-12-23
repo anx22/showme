@@ -1,0 +1,53 @@
+/* Appearance of the project site. Change colours, type and spacing here only. */
+@font-face {
+  font-family: "Archivo";
+  src: url("archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* violet computes, teal stores, amber marks a finding */
+  --ground: #ecebe7;
+  --well: #e1e0db;
+  --ink: #17191a;
+  --ink-2: #55585a;
+  --hair: #cfcec8;
+  --compute: #6a4bdc;
+  --memory: #0d8273;
+  --io: #4a4e50;
+  --ghost-dot: #bdbcb6;
+  --finding: #8a5200;
+  --finding-fill: #bd7000;
+  --action: #17191a;
+  --on-action: #f0eee8;
+
+  --font: "Archivo", "Helvetica Neue", Arial, sans-serif;
+
+  --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px; --s6: 24px;
+  --s8: 32px; --s12: 48px; --s16: 64px; --s24: 96px; --s32: 128px;
+
+  --gutter: clamp(20px, 5vw, 80px);
+  --lane: 64px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #17191a;
+    --well: #1f2223;
+    --ink: #f0eee8;
+    --ink-2: #a3a6a5;
+    --hair: #34383a;
+    --compute: #7c5cf0;
+    --memory: #1fa696;
+    --io: #c9c7c0;
+    --ghost-dot: #454a4c;
+    --finding: #f0b03f;
+    --finding-fill: #f0b03f;
+    --action: #f0eee8;
+    --on-action: #17191a;
+  }
+}

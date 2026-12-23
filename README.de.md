@@ -1,0 +1,93 @@
+# Show Me
+
+**Sieh, was deine Workstation ausbremst.** Show Me ist ein nativer Systemmonitor für die Traybar von Windows 11 und zeigt CPU, GPU, VRAM, PCIe, Laufwerke und Netzwerk. Gemacht ist er für 3D, Rendering und Videoschnitt: Alle Ressourcen liegen auf einer Zeitachse, und der Engpass wird benannt.
+
+[Projektseite](https://anx22.github.io/showme/de/) · [Funktionsweise (Englisch)](docs/how-it-works.md) · [Leitfaden zu Engpässen](docs/bottlenecks.de.md) · [English](README.md)
+
+> [!IMPORTANT]
+> Show Me ist in Entwicklung. Sensoren, Verlauf und Diagnose liegen samt Tests in diesem Repository. Tray-Icon und Fenster fehlen noch, und eine Veröffentlichung gibt es noch nicht. Über **Watch → Custom → Releases** erfährst du von der ersten.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/illustration-de-dark.png">
+  <img src="site/assets/illustration-de-light.png" alt="Sechs Ressourcen auf einer Zeitachse: Der VRAM erreicht 98 %, in derselben Sekunde steigt der PCIe-Verkehr und die GPU-Last fällt. VRAM ist als Ursache markiert.">
+</picture>
+
+*Illustration mit Beispielkurven, kein Screenshot.*
+
+## Warum noch ein Systemmonitor?
+
+Eine GPU bei 58 % sagt wenig aus. Vielleicht wartet sie auf einen CPU-Kern, auf Daten vom Laufwerk oder auf Texturen, die nicht mehr in den VRAM passen. Welcher Fall vorliegt, erkennt man erst, wenn man weiß, was sich zuerst verändert hat.
+
+Um diese Frage herum ist Show Me gebaut. Alle Ressourcen teilen dieselben 60 Sekunden, und eine regelbasierte Diagnose sucht nach bekannten Mustern:
+
+| Was passiert | Was Show Me daraus schließt |
+|---|---|
+| GPU bei 99 %, stabiler Takt | Gesunde Volllast, keine Meldung |
+| GPU bei 35 %, ein CPU-Kern bei 100 % | Mögliches CPU-Limit |
+| VRAM fast voll, Transfers nehmen zu | Möglicher VRAM-Engpass |
+| Laufwerk 100 % aktiv, wenig Durchsatz, hohe Latenz | I/O-Engpass |
+| Takt sinkt, Treiber bestätigt Thermal-Limit | Thermische Drosselung |
+| Transferrate nahe der Anschlussbandbreite | Leitung ausgelastet, keine Meldung |
+
+Ursachen, Symptome und Vermutungen bleiben getrennt. Reicht die Evidenz nicht aus, gibt es keine Diagnose.
+
+## Was gemessen wird
+
+| Ressource | Messwerte |
+|---|---|
+| CPU | Gesamtlast, stärkster Kern, Takt und effektiver Takt, Leistungsaufnahme. Keine Temperatur: Sie ist ohne Kernel-Treiber nicht messbar |
+| GPU | 3D, Compute/CUDA, Copy, Video-Encode und Video-Decode getrennt; Temperatur, Leistung. Bei NVIDIA-Karten auch Takt und aktive Limits |
+| VRAM und PCIe | Belegter und vorhandener Speicher. Bei NVIDIA-Karten auch Generation, Breite und Durchsatz der Verbindung |
+| Arbeitsspeicher | Belegt, verfügbar, Commit-Auslastung und Commit-Limit, Hard Page Faults |
+| Laufwerke | Lese- und Schreibrate je physischem Laufwerk, aktive Zeit, IOPS, Latenz, Warteschlange. Bei SSDs auch Temperatur, Verschleiß und kritische Warnungen |
+| Netzwerk | Download und Upload je Adapter im Verhältnis zur Linkgeschwindigkeit oder zum eigenen Anschluss. VPN-Verkehr zählt nicht doppelt |
+| Prozesse | Größte Verbraucher je Ressource, bei Bedarf ermittelt |
+
+Liefert Windows oder der Treiber einen Messwert nicht, erscheint er als nicht verfügbar und nie als Null.
+
+Geplant sind drei Ebenen: ein Tray-Icon für den Zustand des Systems, ein kompaktes Fenster per Linksklick und eine Detailansicht je Ressource.
+
+## Eigenverbrauch
+
+Das sind Zielwerte für den Betrieb in der Traybar. Die Messwerte stammen später aus dem Testbericht des Release-Builds.
+
+| | Ziel | Gemessen |
+|---|---|---|
+| CPU im Durchschnitt | unter 0,1 % der Gesamtkapazität | noch nicht gemessen |
+| Private Working Set | unter 15 MB, möglichst unter 5 MB | noch nicht gemessen |
+| GPU | praktisch 0 % | noch nicht gemessen |
+| Schreibzugriffe | keine kontinuierlichen | noch nicht gemessen |
+
+## Grundsätze
+
+- C++23 auf Win32, Direct2D und DirectWrite. Kein Electron, kein WebView, kein .NET.
+- Eine portable EXE ohne Installer. NVIDIAs Bibliothek NVML belegt allein rund 19 MB und läuft deshalb nur bei Bedarf in einem kurzlebigen Hilfsprozess.
+- Keine Telemetrie, keine Cloud, kein Konto.
+- Kein eigener Kernel-Treiber. Messwerte, die einen bräuchten, erscheinen als nicht verfügbar.
+
+## Selbst bauen
+
+Nötig sind Windows 11 x64 und Visual Studio 2022 mit dem C++-Workload und dem Windows SDK 10.0.26100.
+
+```powershell
+./build.ps1
+```
+
+Das Skript baut die Release-Konfiguration und führt die Tests aus. Vorerst entsteht ein Kommandozeilenwerkzeug, das alle Sensoren und ihre Verfügbarkeit ausgibt:
+
+```powershell
+./build/Release/showme_probe.exe info
+./build/Release/showme_probe.exe watch 30
+```
+
+Entwickelt wird auf einer NVIDIA RTX 4080. Andere Grafikkarten sind bisher ungetestet.
+
+## Mitmachen
+
+Sobald es einen Build gibt, helfen vor allem Rückmeldungen von anderer Hardware. Näheres steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Sicherheitsprobleme bitte [vertraulich melden](SECURITY.md).
+
+## Lizenz
+
+[GPL-3.0](LICENSE). Du darfst Show Me nutzen, ändern und weitergeben. Wer eine Abwandlung verbreitet, muss deren Quellcode unter derselben Lizenz zugänglich machen.
+
+Die Projektseite verwendet die Schrift [Archivo](https://github.com/Omnibus-Type/Archivo) unter der SIL Open Font License.

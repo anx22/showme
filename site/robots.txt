@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://anx22.github.io/showme/sitemap.xml

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show Me: Engpässe auf der Windows-Workstation finden</title>
+<meta name="description" content="Show Me ist ein nativer Systemmonitor für die Windows-11-Traybar. CPU, GPU, VRAM, PCIe, Laufwerke und Netzwerk liegen auf einer Zeitachse, und der Engpass wird benannt. Open Source, in Entwicklung.">
+<link rel="canonical" href="https://anx22.github.io/showme/de/">
+<link rel="alternate" hreflang="en" href="https://anx22.github.io/showme/">
+<link rel="alternate" hreflang="de" href="https://anx22.github.io/showme/de/">
+<link rel="alternate" hreflang="x-default" href="https://anx22.github.io/showme/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Show Me: Engpässe auf der Windows-Workstation finden">
+<meta property="og:description" content="Show Me ist ein nativer Systemmonitor für die Windows-11-Traybar. CPU, GPU, VRAM, PCIe, Laufwerke und Netzwerk liegen auf einer Zeitachse, und der Engpass wird benannt. Open Source, in Entwicklung.">
+<meta property="og:url" content="https://anx22.github.io/showme/de/">
+<meta property="og:image" content="https://anx22.github.io/showme/assets/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script type="module" src="../assets/recorder.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Zum Inhalt</a>
+<header class="top">
+  <a class="name" href="./">Show Me</a>
+  <nav aria-label="Hauptnavigation"><ul>
+    <li><a href="#measures">Was es misst</a></li>
+    <li><a href="#footprint">Eigenverbrauch</a></li>
+    <li><a href="#questions">Fragen</a></li>
+    <li><a href="https://github.com/anx22/showme">GitHub</a></li>
+    <li><a href="../" hreflang="en" lang="en">English</a></li>
+  </ul></nav>
+</header>
+<main id="main">
+<div class="hero">
+  <h1>Sieh, was deine Workstation ausbremst</h1>
+  <div class="lead">
+    <p>Show Me ist ein Systemmonitor für die Traybar von Windows 11, gemacht für 3D, Rendering und Videoschnitt. CPU, GPU, VRAM, PCIe und Laufwerke liegen auf einer Zeitachse. So siehst du den Moment, in dem eine Ressource die anderen aufhält.</p>
+    <div class="act"><a class="button" href="https://github.com/anx22/showme">Entwicklung auf GitHub verfolgen</a><span>In Entwicklung. Einen Download gibt es noch nicht.</span></div>
+  </div>
+</div>
+
+<div class="recorder">
+  <fieldset class="cases">
+    <legend>Situation wählen</legend>
+    <label><input type="radio" name="case" value="vram" checked><span>VRAM ist voll</span></label>
+    <label><input type="radio" name="case" value="full"><span>Gesunde Volllast</span></label>
+    <label><input type="radio" name="case" value="core"><span>Ein Kern am Limit</span></label>
+    <label><input type="radio" name="case" value="heat"><span>GPU zu heiß</span></label>
+    <label><input type="radio" name="case" value="drive"><span>Laufwerk kommt nicht nach</span></label>
+  </fieldset>
+  <noscript><img src="../assets/illustration-de-light.png" alt="" style="width:100%"></noscript>
+  <div class="lanes">
+    <div class="lane-name" data-lane="core" style="grid-row:1"><span>Stärkster Kern</span></div>
+    <div class="lane-name" data-lane="gpu" style="grid-row:2"><span>GPU-Last</span></div>
+    <div class="lane-name" data-lane="clock" style="grid-row:3"><span>GPU-Takt</span></div>
+    <div class="lane-name" data-lane="vram" style="grid-row:4"><span>VRAM</span></div>
+    <div class="lane-name" data-lane="pcie" style="grid-row:5"><span>PCIe</span></div>
+    <div class="lane-name" data-lane="drive" style="grid-row:6"><span>Laufwerk</span></div>
+    <div class="plot">
+      <canvas aria-hidden="true"></canvas>
+      <div class="cursor" hidden></div>
+      <input type="range" min="0" max="60" value="60" aria-label="Zeitpunkt">
+    </div>
+    <div class="lane-value" data-lane="core" style="grid-row:1"></div>
+    <div class="lane-value" data-lane="gpu" style="grid-row:2"></div>
+    <div class="lane-value" data-lane="clock" style="grid-row:3"></div>
+    <div class="lane-value" data-lane="vram" style="grid-row:4"></div>
+    <div class="lane-value" data-lane="pcie" style="grid-row:5"></div>
+    <div class="lane-value" data-lane="drive" style="grid-row:6"></div>
+  </div>
+  <div class="axis"><div><span>vor 60 s</span><span>30</span><output>jetzt</output></div><b>%</b></div>
+  <div class="verdict" aria-live="polite">
+    <p class="say">VRAM voll, die GPU wartet auf Daten</p>
+    <div class="why"><p>Der VRAM erreicht 98 %. In derselben Sekunde steigt der PCIe-Verkehr, und die GPU-Last fällt von 98 auf 58 %. Einzeln betrachtet sind das drei Zahlen ohne Zusammenhang. Auf einer Zeitachse ist es ein Ereignis mit einer Ursache.</p><small>Illustration mit Beispielkurven, keine Aufzeichnung aus dem Programm.</small></div>
+  </div>
+</div>
+
+<section class="body" id="measures">
+  <header><h2>Was es misst</h2><p>Der Messcode für diese Werte liegt im Repository, die Fenster dazu entstehen noch. Wo Windows oder ein Treiber keinen Messwert liefert, sagt Show Me das, statt eine Null oder eine Schätzung anzuzeigen.</p></header>
+  <table>
+    <thead><tr><th scope="col">Ressource</th><th scope="col">Messwerte</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">CPU</th><td>Gesamtlast, stärkster Kern, Takt und Leistungsaufnahme. Die Temperatur ist ohne Kernel-Treiber nicht messbar, und genau das zeigt Show Me an</td></tr>
+      <tr><th scope="row">GPU</th><td>3D, Compute, Copy, Video-Encode und Video-Decode getrennt; dazu Temperatur und Leistung. Takt und aktive Limits bei NVIDIA-Karten</td></tr>
+      <tr><th scope="row">VRAM und PCIe</th><td>Belegter und vorhandener Speicher, bei NVIDIA-Karten auch Generation, Breite und tatsächlicher Durchsatz der Verbindung</td></tr>
+      <tr><th scope="row">Arbeitsspeicher</th><td>Belegt, verfügbar, Commit-Auslastung und Commit-Limit, Hard Page Faults</td></tr>
+      <tr><th scope="row">Laufwerke</th><td>Lese- und Schreibrate je physischem Laufwerk, aktive Zeit, Latenz, Warteschlange; Temperatur und Verschleiß von SSDs</td></tr>
+      <tr><th scope="row">Netzwerk</th><td>Download und Upload je Adapter im Verhältnis zur Linkgeschwindigkeit oder zum eigenen Anschluss, VPN-Verkehr nicht doppelt gezählt</td></tr>
+      <tr><th scope="row">Prozesse</th><td>Die größten Verbraucher je Ressource, ermittelt bei Auffälligkeiten oder geöffnetem Fenster</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="body" id="footprint">
+  <header><h2>Ein Monitor soll nicht selbst zur Last werden</h2><p>Das sind die Zielwerte für den Betrieb in der Traybar. Sobald der Release-Build getestet ist, stehen die Messwerte daneben, auch wenn sie das Ziel verfehlen.</p></header>
+  <table>
+    <thead><tr><th scope="col">In der Traybar</th><th scope="col">Ziel</th><th scope="col">Gemessen</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">CPU im Durchschnitt</th><td data-label="Ziel">unter 0,1 % der Gesamtkapazität</td><td data-label="Gemessen">noch nicht gemessen</td></tr>
+      <tr><th scope="row">Private Working Set</th><td data-label="Ziel">unter 15 MB, möglichst unter 5 MB</td><td data-label="Gemessen">noch nicht gemessen</td></tr>
+      <tr><th scope="row">GPU</th><td data-label="Ziel">praktisch 0 %</td><td data-label="Gemessen">noch nicht gemessen</td></tr>
+      <tr><th scope="row">Schreibzugriffe</th><td data-label="Ziel">keine kontinuierlichen</td><td data-label="Gemessen">noch nicht gemessen</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="body" id="questions">
+  <header><h2>Fragen</h2></header>
+  <dl class="pairs">
+    <div><dt>Überträgt es Daten?</dt><dd>Nein. Telemetrie und Cloud-Dienste sind von vornherein ausgeschlossen. Messwerte bleiben auf deinem Rechner.</dd></div>
+    <div><dt>Wie wird es installiert?</dt><dd>Als einzelne portable EXE. Geschrieben ist es in C++23 direkt auf Win32 und Direct2D, ohne Electron, WebView oder .NET.</dd></div>
+    <div><dt>Welche Grafikkarten werden unterstützt?</dt><dd>Last, VRAM und Temperatur liefert Windows selbst, unabhängig vom Hersteller. Takt, PCIe-Durchsatz und Drosselgründe gibt es nur bei NVIDIA. Entwickelt wird auf einer RTX 4080; andere Karten sind bisher ungetestet.</dd></div>
+    <div><dt>Warum ist meine GPU beim Rendern nicht bei 100 %?</dt><dd>Oft liegt die Grenze davor: bei einem einzelnen CPU-Kern, vollem VRAM oder einem langsamen Laufwerk. Der <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.de.md">Leitfaden zu Engpässen</a> zeigt, wie du sie unterscheidest, auch ohne Show Me.</dd></div>
+    <div><dt>Was kostet es?</dt><dd>Nichts. Der Quellcode steht unter GPL-3.0: Du darfst ihn nutzen, ändern und weitergeben; weitergegebene Abwandlungen müssen offen bleiben.</dd></div>
+  </dl>
+</section>
+</main>
+<footer>
+  <p>Show Me ist freie Software unter GPL-3.0. Diese Seite lädt nichts von Dritten und setzt keine Cookies.</p>
+  <a href="https://github.com/anx22/showme">Quellcode</a>
+  <a href="https://github.com/anx22/showme/blob/main/docs/how-it-works.md">Funktionsweise (Englisch)</a>
+  <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.de.md">Leitfaden zu Engpässen</a>
+  <a href="https://github.com/anx22/showme/issues">Problem melden</a>
+</footer>
+<script type="application/json" id="recorder-text">
+{
+ "lanes": {
+  "core": "Stärkster Kern",
+  "gpu": "GPU-Last",
+  "clock": "GPU-Takt",
+  "vram": "VRAM",
+  "pcie": "PCIe",
+  "drive": "Laufwerk"
+ },
+ "now": "jetzt",
+ "ago": "vor {s} s",
+ "cases": {
+  "vram": {
+   "say": "VRAM voll, die GPU wartet auf Daten",
+   "why": "Der VRAM erreicht 98 %. In derselben Sekunde steigt der PCIe-Verkehr, und die GPU-Last fällt von 98 auf 58 %. Einzeln betrachtet sind das drei Zahlen ohne Zusammenhang. Auf einer Zeitachse ist es ein Ereignis mit einer Ursache.",
+   "mark": "Ursache"
+  },
+  "full": {
+   "say": "Volllast, und alles ist in Ordnung",
+   "why": "Die GPU läuft mit 99 % bei stabilem Takt, und im VRAM ist noch Platz. So soll ein Rendering aussehen. Deshalb wird nichts markiert und nichts gemeldet."
+  },
+  "core": {
+   "say": "Ein CPU-Kern begrenzt möglicherweise die GPU",
+   "why": "Die gesamte CPU-Last sähe hier harmlos aus. Ein einzelner Kern steht aber bei 100 %, und gleich darauf fällt die GPU auf rund ein Drittel. Das passt zu einem CPU-Limit, beweist es jedoch nicht; Show Me nennt es deshalb eine Möglichkeit.",
+   "mark": "mögliche Ursache"
+  },
+  "heat": {
+   "say": "Die GPU wird wegen Hitze langsamer",
+   "why": "Die Last bleibt bei 99 %, weshalb eine Lastkurve allein nichts Auffälliges zeigt. Der Takt ist aber um ein Viertel gesunken. Hitze nennt Show Me nur dann als Ursache, wenn der Grafiktreiber ein Thermal-Limit bestätigt.",
+   "mark": "gedrosselt"
+  },
+  "drive": {
+   "say": "Das Laufwerk hält die Arbeit auf",
+   "why": "Das Laufwerk ist zu 100 % aktiv, und die GPU-Last ist eingebrochen. Sind zugleich der Durchsatz niedrig und die Latenz hoch, ist das Laufwerk überfordert und nicht bloß beschäftigt.",
+   "mark": "Ursache"
+  }
+ }
+}
+</script>
+</body>
+</html>

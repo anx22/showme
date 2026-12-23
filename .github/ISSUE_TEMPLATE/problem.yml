@@ -1,0 +1,27 @@
+name: Problem or wrong reading
+description: Something doesn't work, or a value doesn't match other tools
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: compare
+    attributes:
+      label: Comparison value
+      description: For wrong readings, the value from Task Manager, HWiNFO or GPU-Z at the same moment.
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Windows 11 25H2, Ryzen 9 7950X, RTX 4080, driver version
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Show Me version or commit
+    validations:
+      required: true

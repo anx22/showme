@@ -1,0 +1,65 @@
+# How Show Me works
+
+This page describes the code in this repository. The user interface is still in development.
+
+## Structure
+
+| Folder | Task |
+|---|---|
+| `src/sensors` | Reads values from Windows and, on demand, from NVIDIA's NVML |
+| `src/core` | Shared vocabulary of readings, history, number formatting |
+| `src/analysis` | Rule-based diagnosis. It knows neither the sensors nor the display |
+| `tools/probe.cpp` | Command-line tool to check sensors and their cost |
+| `tests` | Tests for formatting, history and rules |
+
+## When it measures
+
+One thread does all the measuring and sleeps in between. The interval depends on whether anyone is looking:
+
+| State | Interval |
+|---|---|
+| A window is open | 1 second |
+| Tray only | 2 seconds |
+| Display off | 10 seconds |
+| Paused or in standby | no measurements |
+
+In the tray, Windows may shift a measurement slightly to combine it with other wakeups. Idle GPU engines are queried in turn, at every fourth pass.
+
+## Where the values come from
+
+| Resource | Source | Limits |
+|---|---|---|
+| CPU | System information and performance counters | Temperature needs a kernel driver and is therefore unavailable. Power draw depends on the processor's energy counters. |
+| GPU load, VRAM, temperature | Windows graphics kernel | Not tied to a manufacturer, but only tested on NVIDIA so far. With several cards, the one with the most dedicated memory is shown. |
+| GPU clock, PCIe throughput, limits, throttle reasons | NVML | NVIDIA only |
+| Drives | Storage queries without read or write access | No administrator rights needed. Temperature and health are read for SSDs only. |
+| Network | IP Helper API | Counted at the physical adapter. Tunnels are listed separately and never added to a total. |
+| Processes | System information and performance counters | Only while a window is open or a finding needs a culprit |
+
+Loading NVML takes up about 19 MB that isn't released afterwards. It therefore runs in a helper process, started from the same EXE while a window is open or when a hot GPU has to be checked for throttling. When the helper ends, the memory is free again.
+
+A missing value always carries a reason: not ready yet, measured on demand, temporarily failed, impossible without a kernel driver, or not supported by the device.
+
+## How a finding comes about
+
+A condition has to hold for several seconds before it is reported, and must be gone for several seconds before the report is withdrawn. The second threshold is lower than the first in most rules, so that a value hovering around the limit doesn't cause flicker.
+
+These are the default conditions:
+
+| Finding | Condition | Held for |
+|---|---|---|
+| Possible CPU limit | Busiest core at 95% or more, total CPU load under 60%, GPU load between 15 and 75% | 10 s |
+| VRAM bottleneck | VRAM at 95% or more, GPU active, and data on the move: high PCIe traffic, a busy copy engine or growing shared memory | 5 s |
+| Thermal throttling | The driver reports a thermal limit | 5 s |
+| Hardware slowdown | The driver reports a hardware protection limit, GPU load at 20% or more | 3 s |
+| CPU limited by firmware | Performance limit under 95%, CPU load at 30% or more | 10 s |
+| Memory pressure | Memory at 94% or more with heavy paging, or commit charge at 92% or more | 5 s |
+| Memory exhausted | Commit charge at 98% or more | 3 s |
+| Slow drive | Active 95% of the time, latency at 20 ms or more (HDD: 100 ms), under 100 MB/s (HDD: 20 MB/s) | 5 s |
+| Drive too hot | At or above the drive's own critical temperature | at once |
+| Drive failing | The NVMe health log reports a critical warning | at once |
+| Network errors | 10 or more errors or discarded packets per second | 5 s |
+
+Every finding has a level of evidence: suspected, likely or confirmed. A single busy core is only ever *suspected* to be the limit. Thermal throttling counts as *confirmed* once the driver reports it and the clock has actually dropped.
+
+Full load on the GPU, CPU, network or a drive is recognised as such and is not a finding.

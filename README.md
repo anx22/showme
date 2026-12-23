@@ -1,0 +1,93 @@
+# Show Me
+
+**See what is holding your workstation back.** Show Me is a native Windows 11 tray monitor for CPU, GPU, VRAM, PCIe, drives and network, made for 3D, rendering and video work. It puts every resource on one time axis and names the bottleneck.
+
+[Project page](https://anx22.github.io/showme/) · [How it works](docs/how-it-works.md) · [Bottleneck guide](docs/bottlenecks.md) · [Deutsch](README.de.md)
+
+> [!IMPORTANT]
+> Show Me is in development. The sensors, history and diagnosis are in this repository, along with their tests. The tray icon and windows are still missing, and there is no release yet. Choose **Watch → Custom → Releases** to hear about the first one.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/illustration-en-dark.png">
+  <img src="site/assets/illustration-en-light.png" alt="Six resources on one time axis: VRAM reaches 98%, PCIe traffic rises and GPU load drops in the same second. VRAM is marked as the cause.">
+</picture>
+
+*Illustration with example curves, not a screenshot.*
+
+## Why another system monitor?
+
+A GPU at 58% tells you little. It may be waiting for a CPU core, for data from the drive, or for textures that no longer fit into VRAM. You only see which one when you know what changed first.
+
+Show Me is built around that question. All resources share the same 60 seconds, and a rule-based diagnosis looks for known patterns:
+
+| What happens | What Show Me concludes |
+|---|---|
+| GPU at 99%, steady clock | Healthy full load, no alert |
+| GPU at 35%, one CPU core at 100% | Possible CPU limit |
+| VRAM almost full, transfers rising | Possible VRAM bottleneck |
+| Drive 100% active, low throughput, high latency | I/O bottleneck |
+| Clock falling, thermal limit confirmed by the driver | Thermal throttling |
+| Transfer rate close to line speed | Connection fully used, no alert |
+
+Causes, symptoms and guesses are kept apart. If the evidence isn't sufficient, there is no diagnosis.
+
+## What it measures
+
+| Resource | Readings |
+|---|---|
+| CPU | Total load, busiest core, clock and effective clock, power draw. No temperature: it can't be read without a kernel driver |
+| GPU | 3D, compute/CUDA, copy, video encode and decode separately; temperature, power. On NVIDIA cards also clock and active limits |
+| VRAM and PCIe | Memory in use and capacity. On NVIDIA cards also link generation, width and throughput |
+| Memory | In use, available, commit charge and limit, hard page faults |
+| Drives | Read and write rate per physical drive, active time, IOPS, latency, queue depth. For SSDs also temperature, wear and critical warnings |
+| Network | Download and upload per adapter against link speed or your own line speed. VPN traffic isn't counted twice |
+| Processes | Biggest consumers per resource, looked up on demand |
+
+A sensor that Windows or the driver doesn't provide is shown as unavailable, never as zero.
+
+Three levels of detail are planned: a tray icon that shows the state of the system, a compact flyout on left click, and a detail view for each resource.
+
+## Footprint
+
+These are targets for running in the tray. The measured column is filled from the test report of the release build.
+
+| | Target | Measured |
+|---|---|---|
+| Average CPU use | under 0.1% of total capacity | not yet measured |
+| Private working set | under 15 MB, ideally under 5 MB | not yet measured |
+| GPU use | practically 0% | not yet measured |
+| Disk writes | no continuous writes | not yet measured |
+
+## Principles
+
+- C++23 on Win32, Direct2D and DirectWrite. No Electron, WebView or .NET.
+- One portable EXE, no installer. NVIDIA's NVML library uses about 19 MB on its own, so it runs in a short-lived helper process only while it is needed.
+- No telemetry, no cloud, no account.
+- No kernel driver of its own. Readings that would require one are reported as unavailable.
+
+## Building from source
+
+You need Windows 11 x64 and Visual Studio 2022 with the C++ workload and Windows SDK 10.0.26100.
+
+```powershell
+./build.ps1
+```
+
+The script builds the release configuration and runs the tests. For now the result is a command-line tool that prints every sensor and its availability:
+
+```powershell
+./build/Release/showme_probe.exe info
+./build/Release/showme_probe.exe watch 30
+```
+
+Development happens on an NVIDIA RTX 4080. Other graphics cards are untested so far.
+
+## Contributing
+
+Reports from other hardware are especially useful once a build is available. See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems [privately](SECURITY.md).
+
+## License
+
+[GPL-3.0](LICENSE). You may use, change and share Show Me. If you distribute a modified version, its source code must be available under the same license.
+
+The project page uses the typeface [Archivo](https://github.com/Omnibus-Type/Archivo) under the SIL Open Font License.

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show Me: find the bottleneck on your Windows workstation</title>
+<meta name="description" content="Show Me is a native Windows 11 tray monitor for CPU, GPU, VRAM, PCIe, drives and network. It puts them on one time axis and names what is slowing you down. Open source, in development.">
+<link rel="canonical" href="https://anx22.github.io/showme/">
+<link rel="alternate" hreflang="en" href="https://anx22.github.io/showme/">
+<link rel="alternate" hreflang="de" href="https://anx22.github.io/showme/de/">
+<link rel="alternate" hreflang="x-default" href="https://anx22.github.io/showme/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Show Me: find the bottleneck on your Windows workstation">
+<meta property="og:description" content="Show Me is a native Windows 11 tray monitor for CPU, GPU, VRAM, PCIe, drives and network. It puts them on one time axis and names what is slowing you down. Open source, in development.">
+<meta property="og:url" content="https://anx22.github.io/showme/">
+<meta property="og:image" content="https://anx22.github.io/showme/assets/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/site.css">
+<script type="module" src="assets/recorder.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="name" href="./">Show Me</a>
+  <nav aria-label="Main"><ul>
+    <li><a href="#measures">What it measures</a></li>
+    <li><a href="#footprint">Footprint</a></li>
+    <li><a href="#questions">Questions</a></li>
+    <li><a href="https://github.com/anx22/showme">GitHub</a></li>
+    <li><a href="de/" hreflang="de" lang="de">Deutsch</a></li>
+  </ul></nav>
+</header>
+<main id="main">
+<div class="hero">
+  <h1>See what is holding your workstation back</h1>
+  <div class="lead">
+    <p>Show Me is a system monitor for the Windows 11 tray, made for 3D, rendering and video work. It puts CPU, GPU, VRAM, PCIe and drives on one time axis, so the moment one of them slows the others down is plain to see.</p>
+    <div class="act"><a class="button" href="https://github.com/anx22/showme">Follow the build on GitHub</a><span>In development. There is no download yet.</span></div>
+  </div>
+</div>
+
+<div class="recorder">
+  <fieldset class="cases">
+    <legend>Pick a situation</legend>
+    <label><input type="radio" name="case" value="vram" checked><span>VRAM is full</span></label>
+    <label><input type="radio" name="case" value="full"><span>Healthy full load</span></label>
+    <label><input type="radio" name="case" value="core"><span>One core at its limit</span></label>
+    <label><input type="radio" name="case" value="heat"><span>GPU too hot</span></label>
+    <label><input type="radio" name="case" value="drive"><span>Drive can’t keep up</span></label>
+  </fieldset>
+  <noscript><img src="assets/illustration-en-light.png" alt="" style="width:100%"></noscript>
+  <div class="lanes">
+    <div class="lane-name" data-lane="core" style="grid-row:1"><span>Busiest core</span></div>
+    <div class="lane-name" data-lane="gpu" style="grid-row:2"><span>GPU load</span></div>
+    <div class="lane-name" data-lane="clock" style="grid-row:3"><span>GPU clock</span></div>
+    <div class="lane-name" data-lane="vram" style="grid-row:4"><span>VRAM</span></div>
+    <div class="lane-name" data-lane="pcie" style="grid-row:5"><span>PCIe</span></div>
+    <div class="lane-name" data-lane="drive" style="grid-row:6"><span>Drive</span></div>
+    <div class="plot">
+      <canvas aria-hidden="true"></canvas>
+      <div class="cursor" hidden></div>
+      <input type="range" min="0" max="60" value="60" aria-label="Point in time">
+    </div>
+    <div class="lane-value" data-lane="core" style="grid-row:1"></div>
+    <div class="lane-value" data-lane="gpu" style="grid-row:2"></div>
+    <div class="lane-value" data-lane="clock" style="grid-row:3"></div>
+    <div class="lane-value" data-lane="vram" style="grid-row:4"></div>
+    <div class="lane-value" data-lane="pcie" style="grid-row:5"></div>
+    <div class="lane-value" data-lane="drive" style="grid-row:6"></div>
+  </div>
+  <div class="axis"><div><span>60 s ago</span><span>30</span><output>now</output></div><b>%</b></div>
+  <div class="verdict" aria-live="polite">
+    <p class="say">VRAM is full, the GPU is waiting for data</p>
+    <div class="why"><p>VRAM reaches 98%. In the same second PCIe traffic climbs and GPU load drops from 98 to 58%. Seen one at a time, these look like three unrelated numbers. On one time axis they are one event with one cause.</p><small>Illustration with example curves, not a recording from the program.</small></div>
+  </div>
+</div>
+
+<section class="body" id="measures">
+  <header><h2>What it measures</h2><p>The measuring code for these readings is in the repository; the windows that show them are still being built. Where Windows or a driver doesn’t offer a reading, Show Me says so instead of displaying a zero or an estimate.</p></header>
+  <table>
+    <thead><tr><th scope="col">Resource</th><th scope="col">Readings</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">CPU</th><td>Total load, busiest core, clock and power draw. The temperature can’t be read without a kernel driver, and Show Me says so</td></tr>
+      <tr><th scope="row">GPU</th><td>3D, compute, copy, video encode and decode separately; temperature and power. Clock and active limits on NVIDIA cards</td></tr>
+      <tr><th scope="row">VRAM and PCIe</th><td>Memory in use and capacity, and on NVIDIA cards link generation, width and actual throughput</td></tr>
+      <tr><th scope="row">Memory</th><td>In use, available, commit charge and limit, hard page faults</td></tr>
+      <tr><th scope="row">Drives</th><td>Read and write rate per physical drive, active time, latency, queue depth; temperature and wear of SSDs</td></tr>
+      <tr><th scope="row">Network</th><td>Download and upload per adapter against link speed or your own line speed, without counting VPN traffic twice</td></tr>
+      <tr><th scope="row">Processes</th><td>The biggest consumers per resource, looked up when something stands out or a window is open</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="body" id="footprint">
+  <header><h2>A monitor shouldn’t be part of the load</h2><p>These are the targets for running in the tray. Measured values will appear next to them once the release build has been tested, whether or not they meet the target.</p></header>
+  <table>
+    <thead><tr><th scope="col">In the tray</th><th scope="col">Target</th><th scope="col">Measured</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Average CPU use</th><td data-label="Target">under 0.1% of total capacity</td><td data-label="Measured">not yet measured</td></tr>
+      <tr><th scope="row">Private working set</th><td data-label="Target">under 15 MB, ideally under 5 MB</td><td data-label="Measured">not yet measured</td></tr>
+      <tr><th scope="row">GPU use</th><td data-label="Target">practically 0%</td><td data-label="Measured">not yet measured</td></tr>
+      <tr><th scope="row">Disk writes</th><td data-label="Target">no continuous writes</td><td data-label="Measured">not yet measured</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="body" id="questions">
+  <header><h2>Questions</h2></header>
+  <dl class="pairs">
+    <div><dt>Does it send data anywhere?</dt><dd>No. The design rules out telemetry and cloud services. Readings stay on your computer.</dd></div>
+    <div><dt>How will it be installed?</dt><dd>As a single portable EXE. It is written in C++23 directly on Win32 and Direct2D, without Electron, WebView or .NET.</dd></div>
+    <div><dt>Which graphics cards does it support?</dt><dd>Load, VRAM and temperature come from Windows itself, whatever the make. Clock, PCIe throughput and the reasons for throttling are available for NVIDIA only. Development happens on an RTX 4080; other cards are untested so far.</dd></div>
+    <div><dt>Why is my GPU not at 100% while rendering?</dt><dd>Often something upstream is the limit: a single CPU core, full VRAM or a slow drive. <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.md">The bottleneck guide</a> shows how to tell them apart, even without Show Me.</dd></div>
+    <div><dt>What does it cost?</dt><dd>Nothing. The source code is available under GPL-3.0: you may use, change and share it, and modified versions you pass on must stay open.</dd></div>
+  </dl>
+</section>
+</main>
+<footer>
+  <p>Show Me is free software under GPL-3.0. This page loads nothing from third parties and sets no cookies.</p>
+  <a href="https://github.com/anx22/showme">Source code</a>
+  <a href="https://github.com/anx22/showme/blob/main/docs/how-it-works.md">How it works</a>
+  <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.md">Bottleneck guide</a>
+  <a href="https://github.com/anx22/showme/issues">Report a problem</a>
+</footer>
+<script type="application/json" id="recorder-text">
+{
+ "lanes": {
+  "core": "Busiest core",
+  "gpu": "GPU load",
+  "clock": "GPU clock",
+  "vram": "VRAM",
+  "pcie": "PCIe",
+  "drive": "Drive"
+ },
+ "now": "now",
+ "ago": "{s} s ago",
+ "cases": {
+  "vram": {
+   "say": "VRAM is full, the GPU is waiting for data",
+   "why": "VRAM reaches 98%. In the same second PCIe traffic climbs and GPU load drops from 98 to 58%. Seen one at a time, these look like three unrelated numbers. On one time axis they are one event with one cause.",
+   "mark": "cause"
+  },
+  "full": {
+   "say": "Full load, and nothing is wrong",
+   "why": "The GPU sits at 99% with a steady clock and VRAM to spare. That is what a render should look like, so nothing is marked and nothing raises an alarm."
+  },
+  "core": {
+   "say": "One CPU core may be limiting the GPU",
+   "why": "Overall CPU load would look harmless here. A single core is at 100%, though, and the GPU falls to about a third right after. This pattern fits a CPU limit without proving it, so Show Me calls it a possibility.",
+   "mark": "possible cause"
+  },
+  "heat": {
+   "say": "The GPU is slowing down because of heat",
+   "why": "Load stays at 99%, so a load graph on its own shows nothing unusual. The clock, however, has dropped by a quarter. Show Me only names heat as the cause if the graphics driver confirms a thermal limit.",
+   "mark": "throttled"
+  },
+  "drive": {
+   "say": "The drive is holding up the work",
+   "why": "The drive is active 100% of the time and GPU load has collapsed. If throughput is low and latency high as well, the drive is overwhelmed rather than simply busy.",
+   "mark": "cause"
+  }
+ }
+}
+</script>
+</body>
+</html>

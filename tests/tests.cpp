@@ -1,0 +1,182 @@
+// Tests ohne Fremdbibliothek: Verlauf, Zahlenformat und jede Diagnoseregel mit Gegenprobe.
+#include <cstdio>
+#include <cwchar>
+#include <memory>
+#include "analysis/diagnosis.h"
+#include "core/format.h"
+#include "core/history.h"
+
+using namespace showme;
+
+namespace {
+
+int g_checks = 0, g_failed = 0;
+#define CHECK(x) do { ++g_checks; if (!(x)) { ++g_failed; printf("FEHLER %s:%d  %s\n", __FILE__, __LINE__, #x); } } while (0)
+
+void textIs(const Text& t, const wchar_t* expected, int line) {
+    ++g_checks;
+    if (wcscmp(t.c_str(), expected)) { ++g_failed; printf("FEHLER Zeile %d: \"%ls\" statt \"%ls\"\n", line, t.c_str(), expected); }
+}
+#define TEXT_IS(t, e) textIs(t, e, __LINE__)
+
+void formats() {
+    TEXT_IS(Text{}.number(1234567.891, 1), L"1.234.567,9");
+    TEXT_IS(Text{}.number(-0.04, 1), L"0,0");
+    TEXT_IS(Text{}.number(-3.25, 1), L"\x2212" L"3,3");
+    TEXT_IS(Text{}.number(kMissing, 1), L"\x2013");
+    TEXT_IS(Text{}.number(999.96, 1), L"1.000,0");
+    TEXT_IS(Text{}.scaled(9.94), L"9,9");
+    TEXT_IS(Text{}.scaled(9.96), L"10");
+    TEXT_IS(Text{}.scaled(0), L"0");
+    TEXT_IS(formatRate(310), L"310 MB/s");
+    TEXT_IS(formatRate(21400), L"21,4 GB/s");
+    TEXT_IS(formatNet(42), L"42 Mbit/s");
+    TEXT_IS(formatNet(1000), L"1 Gbit/s");
+    TEXT_IS(formatNet(2500), L"2,5 Gbit/s");
+    TEXT_IS(formatGb(78.21), L"78,2 GB");
+    TEXT_IS(formatDuration(119), L"119 s");
+    TEXT_IS(formatDuration(120), L"2 min");
+    Text full;
+    for (int i = 0; i < 400; ++i) full.add(L'x');
+    CHECK(full.size() == 159);
+}
+
+void history() {
+    auto h = std::make_unique<History>();
+    float v[kMetricCount];
+    for (float& x : v) x = 1;
+    CHECK(!has(h->at(0, 0)));
+    h->push(10, 1, v);
+    v[0] = 2; h->push(11, 1, v);
+    v[0] = 6; h->push(13, 2, v);                    // deckt 12 und 13 ab
+    CHECK(h->at(0, 0) == 6 && h->at(0, 1) == 6 && h->at(0, 2) == 2 && h->at(0, 3) == 1);
+    v[0] = 9; h->push(20, 1, v);                    // 14 bis 19 fehlen und bleiben Lücken
+    CHECK(h->at(0, 0) == 9 && !has(h->at(0, 1)) && !has(h->at(0, 6)) && h->at(0, 7) == 6);
+    CHECK(h->window(0, 8).count == 2 && h->window(0, 8).mean == 7.5f && h->window(0, 8).min == 6);
+    v[0] = 5; h->push(15, 1, v);                    // Rückwärtssprung wird ignoriert
+    CHECK(h->newest() == 20 && h->at(0, 0) == 9);
+    v[0] = 3; h->push(5000, 1, v);                  // Abstand größer als der ganze Puffer
+    CHECK(h->at(0, 0) == 3 && h->window(0, History::kSeconds).count == 1);
+    for (int s = 5001; s < 7000; ++s) { v[0] = static_cast<float>(s); h->push(s, 1, v); }
+    CHECK(h->at(0, 599) == 6999 - 599 && !has(h->at(0, 600)));
+    h->forget(0);
+    CHECK(!has(h->at(0, 0)) && has(h->at(1, 0)));
+}
+
+// Speist einen erfundenen Verlauf ein. Nur hier im Test gibt es erfundene Werte.
+struct Bench {
+    Snapshot s;
+    History h;
+    Analyzer a{Thresholds{}};
+    int64_t t = 0;
+    Bench() {
+        s.cpu.load = s.mem.state = s.gpu.engines = Avail::Ok;
+        s.at(Metric::CpuTotal) = 10; s.at(Metric::CpuMaxCore) = 20; s.at(Metric::CpuLimit) = 100;
+        s.at(Metric::MemUsed) = 50; s.at(Metric::MemCommit) = 40; s.at(Metric::MemHardFaults) = 0; s.at(Metric::MemPageOut) = 0;
+        s.at(Metric::Gpu3D) = 5; s.at(Metric::GpuCopy) = 0; s.at(Metric::GpuVram) = 30; s.at(Metric::GpuSharedGb) = 0.2f; s.at(Metric::GpuTemp) = 50;
+        s.diskCount = 1; s.disk[0].ssd = true;
+        disk(0, 0, 0);
+        s.netCount = 1; s.net[0].linkDown = s.net[0].linkUp = 1000;
+        s.value[idx(0, NetMetric::Down)] = 1; s.value[idx(0, NetMetric::Up)] = 1;
+    }
+    void disk(float active, float rate, float latency) {
+        s.value[idx(0, DiskMetric::Active)] = active; s.value[idx(0, DiskMetric::Read)] = rate;
+        s.value[idx(0, DiskMetric::Write)] = 0; s.value[idx(0, DiskMetric::Latency)] = latency;
+    }
+    const Diagnosis& run(int seconds) {
+        for (int i = 0; i < seconds; ++i) { s.slot = ++t; h.push(t, 1, s.value); a.update(s, h); }
+        return a.current();
+    }
+    bool on(Rule r) const { return a.active(r) != nullptr; }
+};
+
+void rules() {
+    { auto b = std::make_unique<Bench>(); CHECK(b->run(60).load == Load::Idle && b->a.current().active == 0); }
+    {   // Rendern: volle GPU, kein Befund
+        auto b = std::make_unique<Bench>(); b->run(30); b->s.at(Metric::Gpu3D) = 99; b->s.at(Metric::GpuVram) = 80;
+        const Diagnosis& d = b->run(120);
+        CHECK(d.load == Load::Gpu && d.active == 0);
+    }
+    {   // Volles VRAM ohne Transfers ist kein Engpass
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::Gpu3D) = 98; b->s.at(Metric::GpuVram) = 98;
+        CHECK(b->run(120).active == 0);
+    }
+    {   // Volles VRAM mit Transfers und einbrechender Last
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::Gpu3D) = 98; b->run(60);
+        b->s.at(Metric::GpuVram) = 98; b->s.at(Metric::GpuCopy) = 40; b->s.at(Metric::Gpu3D) = 60;
+        b->run(4); CHECK(!b->on(Rule::VramFull));
+        const Diagnosis& d = b->run(16);
+        CHECK(d.finding.rule == Rule::VramFull && d.finding.severity == Severity::Warning && d.finding.evidence == Evidence::Suspected);
+        CHECK(has(d.finding.before) && d.finding.before > 90 && d.finding.after < 65);
+        b->s.at(Metric::GpuVram) = 93; b->s.at(Metric::GpuCopy) = 0; b->run(30); CHECK(b->on(Rule::VramFull));   // Hysterese hält
+        b->s.at(Metric::GpuVram) = 80; b->run(8); CHECK(b->on(Rule::VramFull));
+        b->run(5); CHECK(!b->on(Rule::VramFull));
+    }
+    {   // Gemessener PCIe-Verkehr hebt den Beleggrad
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::Gpu3D) = 60; b->s.at(Metric::GpuVram) = 98;
+        b->s.gpu.pcieTheoretical = 31.5f; b->s.at(Metric::GpuPcieRx) = 20;
+        CHECK(b->run(20).finding.evidence == Evidence::Likely);
+    }
+    {   // Ein voller Kern, wartende GPU: nur Vermutung
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::CpuMaxCore) = 100; b->s.at(Metric::Gpu3D) = 35;
+        b->run(9); CHECK(!b->on(Rule::CpuSingleCore));
+        const Diagnosis& d = b->run(10);
+        CHECK(d.finding.rule == Rule::CpuSingleCore && d.finding.evidence == Evidence::Suspected);
+    }
+    {   // Ein voller Kern bei ruhender GPU ist einfach Arbeit
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::CpuMaxCore) = 100; CHECK(b->run(120).active == 0);
+    }
+    {   // Kurze Spitzen melden nichts
+        auto b = std::make_unique<Bench>();
+        for (int i = 0; i < 30; ++i) { b->s.at(Metric::CpuMaxCore) = i % 4 ? 20.f : 100.f; b->s.at(Metric::Gpu3D) = 40; b->run(1); }
+        CHECK(b->a.current().active == 0);
+    }
+    {   // Laufwerk: schnell und voll beschäftigt ist gut, langsam und träge ist ein Engpass
+        auto b = std::make_unique<Bench>(); b->disk(100, 3000, 1);
+        CHECK(b->run(60).active == 0 && b->a.current().load == Load::Disk);
+        b->disk(100, 12, 80); b->run(30);
+        CHECK(b->on(Rule::DiskSlow) && b->a.current().finding.device == 0);
+    }
+    {   // Hohe Temperatur ohne bestätigte Drosselung: prüfen, nicht melden
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::GpuTemp) = 84; b->s.at(Metric::Gpu3D) = 99;
+        const Diagnosis& d = b->run(60);
+        CHECK(d.active == 0 && d.wantsGpuProof);
+        b->s.gpu.vendor = Avail::Ok; b->s.at(Metric::GpuClock) = 2700; b->run(10);
+        b->s.gpu.throttle = ThrottleThermal; b->s.at(Metric::GpuClock) = 2200; b->run(10);
+        CHECK(d.finding.rule == Rule::GpuThermal && d.finding.evidence == Evidence::Confirmed && d.finding.before == 2700);
+        b->s.gpu.throttle = ThrottlePower; b->run(40); CHECK(d.active == 0);  // Power-Limit unter Volllast ist normal
+    }
+    {   // Speicher
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::MemUsed) = 97; CHECK(b->run(60).active == 0);
+        b->s.at(Metric::MemHardFaults) = 5000; CHECK(b->run(20).finding.rule == Rule::MemoryPressure);
+        b->s.at(Metric::MemCommit) = 99;
+        const Diagnosis& d = b->run(10);
+        CHECK(d.finding.rule == Rule::MemoryExhausted && d.finding.severity == Severity::Critical && d.active == 2);
+    }
+    {   // Netz: volle Leitung ist produktiv, Internetbandbreite geht vor
+        auto b = std::make_unique<Bench>(); b->s.value[idx(0, NetMetric::Down)] = 240;
+        CHECK(b->run(20).load != Load::Net);
+        Thresholds t; t.internetDownMbit = 250; b->a.configure(t);
+        CHECK(b->run(20).load == Load::Net && b->a.current().active == 0);
+        b->s.net[0].discardsPerSec = 50; CHECK(b->run(10).finding.rule == Rule::NetErrors);
+    }
+    {   // SMART-Warnung ist sofort kritisch; Ausfall eines Sensors wird gemeldet
+        auto b = std::make_unique<Bench>(); b->s.disk[0].criticalWarning = 0x04;
+        CHECK(b->run(1).finding.severity == Severity::Critical);
+        b->s.gpu.engines = Avail::Failed; CHECK(b->run(1).sensorLoss);
+    }
+    {   // Fehlende Werte lösen nie etwas aus
+        auto b = std::make_unique<Bench>(); b->s.clear(); b->s.diskCount = b->s.netCount = 0;
+        CHECK(b->run(60).active == 0 && b->a.current().load == Load::Normal);
+    }
+}
+
+} // namespace
+
+int main() {
+    formats();
+    history();
+    rules();
+    printf("%d Pruefungen, %d Fehler\n", g_checks, g_failed);
+    return g_failed ? 1 : 0;
+}

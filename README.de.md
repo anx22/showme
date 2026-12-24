@@ -7,7 +7,7 @@
 [Projektseite](https://anx22.github.io/showme/de/) · [Funktionsweise (Englisch)](docs/how-it-works.md) · [Leitfaden zu Engpässen](docs/bottlenecks.de.md) · [English](README.md)
 
 > [!IMPORTANT]
-> Show Me ist in Entwicklung. Sensoren, Verlauf und Diagnose liegen samt Tests in diesem Repository. Tray-Icon und Fenster fehlen noch, und eine Veröffentlichung gibt es noch nicht. Über **Watch → Custom → Releases** erfährst du von der ersten.
+> Das vollständige Programm liegt in diesem Repository, und du kannst es [selbst bauen](#selbst-bauen). Einen Download gibt es noch nicht. Über **Watch → Custom → Releases** erfährst du von der ersten Veröffentlichung.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/assets/illustration-de-dark.png">
@@ -47,7 +47,13 @@ Ursachen, Symptome und Vermutungen bleiben getrennt. Reicht die Evidenz nicht au
 
 Liefert Windows oder der Treiber einen Messwert nicht, erscheint er als nicht verfügbar und nie als Null.
 
-Geplant sind drei Ebenen: ein Tray-Icon für den Zustand des Systems, ein kompaktes Fenster per Linksklick und eine Detailansicht je Ressource.
+## Drei Ebenen
+
+- **Tray-Icon:** zeigt, welche Ressource am stärksten belastet ist, wie hoch die Last liegt und ob etwas nicht stimmt.
+- **Quick View:** Ein Linksklick öffnet alle Ressourcen nebeneinander, mit den letzten 60 Sekunden und der Diagnose in Worten.
+- **Detailansicht:** Ein Klick auf eine Ressource zeigt ihre einzelnen Einheiten, Grenzen und größten Prozesse, wahlweise über 60 Sekunden oder 10 Minuten.
+
+In den Einstellungen wählst du App-Icon, weitere Tray-Symbole, Autostart, Meldungen und die Schwellen für VRAM, Commit und GPU-Temperatur.
 
 ## Eigenverbrauch
 
@@ -75,7 +81,13 @@ Nötig sind Windows 11 x64 und Visual Studio 2022 mit dem C++-Workload und dem W
 ./build.ps1
 ```
 
-Das Skript baut die Release-Konfiguration und führt die Tests aus. Vorerst entsteht ein Kommandozeilenwerkzeug, das alle Sensoren und ihre Verfügbarkeit ausgibt:
+Das Skript baut die Release-Konfiguration und führt die Tests aus. Danach startest du das Programm, es erscheint in der Traybar:
+
+```powershell
+./build/Release/ShowMe.exe
+```
+
+Ein eigenes Kommandozeilenwerkzeug gibt alle Sensoren und ihre Verfügbarkeit aus:
 
 ```powershell
 ./build/Release/showme_probe.exe info
@@ -86,10 +98,10 @@ Entwickelt wird auf einer NVIDIA RTX 4080. Andere Grafikkarten sind bisher unget
 
 ## Mitmachen
 
-Sobald es einen Build gibt, helfen vor allem Rückmeldungen von anderer Hardware. Näheres steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Bei Sicherheitsproblemen bitte zuerst [SECURITY.md](SECURITY.md) (Englisch) lesen.
+Besonders helfen Rückmeldungen von anderer Hardware. Näheres steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Bei Sicherheitsproblemen bitte zuerst [SECURITY.md](SECURITY.md) (Englisch) lesen.
 
 ## Lizenz
 
 [GPL-3.0](LICENSE). Du darfst Show Me nutzen, ändern und weitergeben. Wer eine Abwandlung verbreitet, muss deren Quellcode unter derselben Lizenz zugänglich machen.
 
-Die Projektseite verwendet die Schrift [Archivo](https://github.com/Omnibus-Type/Archivo) unter der SIL Open Font License.
+Programm und Projektseite verwenden die Schrift [Archivo](https://github.com/Omnibus-Type/Archivo) unter der SIL Open Font License.

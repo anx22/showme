@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Show Me: find the bottleneck on your Windows workstation</title>
-<meta name="description" content="Show Me is a native Windows 11 tray monitor for CPU, GPU, VRAM, PCIe, drives and network. It puts them on one time axis and names what is slowing you down. Open source, in development.">
+<meta name="description" content="Show Me is a native Windows 11 tray monitor for CPU, GPU, VRAM, PCIe, drives and network. It puts them on one time axis and names what is slowing you down. Open source.">
 <link rel="canonical" href="https://anx22.github.io/showme/">
 <link rel="alternate" hreflang="en" href="https://anx22.github.io/showme/">
 <link rel="alternate" hreflang="de" href="https://anx22.github.io/showme/de/">
 <link rel="alternate" hreflang="x-default" href="https://anx22.github.io/showme/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Show Me: find the bottleneck on your Windows workstation">
-<meta property="og:description" content="Show Me is a native Windows 11 tray monitor for CPU, GPU, VRAM, PCIe, drives and network. It puts them on one time axis and names what is slowing you down. Open source, in development.">
+<meta property="og:description" content="Show Me is a native Windows 11 tray monitor for CPU, GPU, VRAM, PCIe, drives and network. It puts them on one time axis and names what is slowing you down. Open source.">
 <meta property="og:url" content="https://anx22.github.io/showme/">
 <meta property="og:image" content="https://anx22.github.io/showme/assets/social.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -39,7 +39,7 @@
   <h1>See what is holding your workstation back</h1>
   <div class="lead">
     <p>Show Me is a system monitor for the Windows 11 tray, made for 3D, rendering and video work. It puts CPU, GPU, VRAM, PCIe and drives on one time axis, so the moment one of them slows the others down is plain to see.</p>
-    <div class="act"><a class="button" href="https://github.com/anx22/showme">Follow the build on GitHub</a><span>In development. There is no download yet.</span></div>
+    <div class="act"><a class="button" href="https://github.com/anx22/showme">Get the source on GitHub</a><span>Ready to build yourself. There is no download yet.</span></div>
   </div>
 </div>
 
@@ -80,7 +80,7 @@
 </div>
 
 <section class="body" id="measures">
-  <header><h2>What it measures</h2><p>The measuring code for these readings is in the repository; the windows that show them are still being built. Where Windows or a driver doesn’t offer a reading, Show Me says so instead of displaying a zero or an estimate.</p></header>
+  <header><h2>What it measures</h2><p>The tray icon shows the state of the system, a left click opens all resources side by side, and each one has its own detail view. Where Windows or a driver doesn’t offer a reading, Show Me says so instead of displaying a zero or an estimate.</p></header>
   <table>
     <thead><tr><th scope="col">Resource</th><th scope="col">Readings</th></tr></thead>
     <tbody>
@@ -112,7 +112,7 @@
   <header><h2>Questions</h2></header>
   <dl class="pairs">
     <div><dt>Does it send data anywhere?</dt><dd>No. The design rules out telemetry and cloud services. Readings stay on your computer.</dd></div>
-    <div><dt>How will it be installed?</dt><dd>As a single portable EXE. It is written in C++23 directly on Win32 and Direct2D, without Electron, WebView or .NET.</dd></div>
+    <div><dt>How do I install it?</dt><dd>You don’t have to: it is a single portable EXE. Until the first release you build it yourself with one command, using Visual Studio 2022. The interface is in German only. Show Me is written in C++23 directly on Win32 and Direct2D, without Electron, WebView or .NET.</dd></div>
     <div><dt>Which graphics cards does it support?</dt><dd>Load, VRAM and temperature come from Windows itself, whatever the make. Clock, PCIe throughput and the reasons for throttling are available for NVIDIA only. Development happens on an RTX 4080; other cards are untested so far.</dd></div>
     <div><dt>Why is my GPU not at 100% while rendering?</dt><dd>Often something upstream is the limit: a single CPU core, full VRAM or a slow drive. <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.md">The bottleneck guide</a> shows how to tell them apart, even without Show Me.</dd></div>
     <div><dt>What does it cost?</dt><dd>Nothing. The source code is available under GPL-3.0: you may use, change and share it, and modified versions you pass on must stay open.</dd></div>

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Show Me: Engpässe auf der Windows-Workstation finden</title>
-<meta name="description" content="Show Me ist ein nativer Systemmonitor für die Windows-11-Traybar. CPU, GPU, VRAM, PCIe, Laufwerke und Netzwerk liegen auf einer Zeitachse, und der Engpass wird benannt. Open Source, in Entwicklung.">
+<meta name="description" content="Show Me ist ein nativer Systemmonitor für die Windows-11-Traybar. CPU, GPU, VRAM, PCIe, Laufwerke und Netzwerk liegen auf einer Zeitachse, und der Engpass wird benannt. Open Source.">
 <link rel="canonical" href="https://anx22.github.io/showme/de/">
 <link rel="alternate" hreflang="en" href="https://anx22.github.io/showme/">
 <link rel="alternate" hreflang="de" href="https://anx22.github.io/showme/de/">
 <link rel="alternate" hreflang="x-default" href="https://anx22.github.io/showme/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Show Me: Engpässe auf der Windows-Workstation finden">
-<meta property="og:description" content="Show Me ist ein nativer Systemmonitor für die Windows-11-Traybar. CPU, GPU, VRAM, PCIe, Laufwerke und Netzwerk liegen auf einer Zeitachse, und der Engpass wird benannt. Open Source, in Entwicklung.">
+<meta property="og:description" content="Show Me ist ein nativer Systemmonitor für die Windows-11-Traybar. CPU, GPU, VRAM, PCIe, Laufwerke und Netzwerk liegen auf einer Zeitachse, und der Engpass wird benannt. Open Source.">
 <meta property="og:url" content="https://anx22.github.io/showme/de/">
 <meta property="og:image" content="https://anx22.github.io/showme/assets/social.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -39,7 +39,7 @@
   <h1>Sieh, was deine Workstation ausbremst</h1>
   <div class="lead">
     <p>Show Me ist ein Systemmonitor für die Traybar von Windows 11, gemacht für 3D, Rendering und Videoschnitt. CPU, GPU, VRAM, PCIe und Laufwerke liegen auf einer Zeitachse. So siehst du den Moment, in dem eine Ressource die anderen aufhält.</p>
-    <div class="act"><a class="button" href="https://github.com/anx22/showme">Entwicklung auf GitHub verfolgen</a><span>In Entwicklung. Einen Download gibt es noch nicht.</span></div>
+    <div class="act"><a class="button" href="https://github.com/anx22/showme">Quellcode auf GitHub</a><span>Du kannst es selbst bauen. Einen Download gibt es noch nicht.</span></div>
   </div>
 </div>
 
@@ -80,7 +80,7 @@
 </div>
 
 <section class="body" id="measures">
-  <header><h2>Was es misst</h2><p>Der Messcode für diese Werte liegt im Repository, die Fenster dazu entstehen noch. Wo Windows oder ein Treiber keinen Messwert liefert, sagt Show Me das, statt eine Null oder eine Schätzung anzuzeigen.</p></header>
+  <header><h2>Was es misst</h2><p>Das Tray-Icon zeigt den Zustand des Systems, ein Linksklick öffnet alle Ressourcen nebeneinander, und jede hat ihre eigene Detailansicht. Wo Windows oder ein Treiber keinen Messwert liefert, sagt Show Me das, statt eine Null oder eine Schätzung anzuzeigen.</p></header>
   <table>
     <thead><tr><th scope="col">Ressource</th><th scope="col">Messwerte</th></tr></thead>
     <tbody>
@@ -112,7 +112,7 @@
   <header><h2>Fragen</h2></header>
   <dl class="pairs">
     <div><dt>Überträgt es Daten?</dt><dd>Nein. Telemetrie und Cloud-Dienste sind von vornherein ausgeschlossen. Messwerte bleiben auf deinem Rechner.</dd></div>
-    <div><dt>Wie wird es installiert?</dt><dd>Als einzelne portable EXE. Geschrieben ist es in C++23 direkt auf Win32 und Direct2D, ohne Electron, WebView oder .NET.</dd></div>
+    <div><dt>Wie wird es installiert?</dt><dd>Gar nicht, es ist eine einzelne portable EXE. Bis zur ersten Veröffentlichung baust du sie mit einem Befehl selbst, nötig ist Visual Studio 2022. Geschrieben ist es in C++23 direkt auf Win32 und Direct2D, ohne Electron, WebView oder .NET.</dd></div>
     <div><dt>Welche Grafikkarten werden unterstützt?</dt><dd>Last, VRAM und Temperatur liefert Windows selbst, unabhängig vom Hersteller. Takt, PCIe-Durchsatz und Drosselgründe gibt es nur bei NVIDIA. Entwickelt wird auf einer RTX 4080; andere Karten sind bisher ungetestet.</dd></div>
     <div><dt>Warum ist meine GPU beim Rendern nicht bei 100 %?</dt><dd>Oft liegt die Grenze davor: bei einem einzelnen CPU-Kern, vollem VRAM oder einem langsamen Laufwerk. Der <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.de.md">Leitfaden zu Engpässen</a> zeigt, wie du sie unterscheidest, auch ohne Show Me.</dd></div>
     <div><dt>Was kostet es?</dt><dd>Nichts. Der Quellcode steht unter GPL-3.0: Du darfst ihn nutzen, ändern und weitergeben; weitergegebene Abwandlungen müssen offen bleiben.</dd></div>

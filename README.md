@@ -7,7 +7,7 @@
 [Project page](https://anx22.github.io/showme/) · [How it works](docs/how-it-works.md) · [Bottleneck guide](docs/bottlenecks.md) · [Deutsch](README.de.md)
 
 > [!IMPORTANT]
-> Show Me is in development. The sensors, history and diagnosis are in this repository, along with their tests. The tray icon and windows are still missing, and there is no release yet. Choose **Watch → Custom → Releases** to hear about the first one.
+> The complete program is in this repository, and you can [build it yourself](#building-from-source). There is no release to download yet. Choose **Watch → Custom → Releases** to hear about the first one. The interface is in German only.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/assets/illustration-en-dark.png">
@@ -47,7 +47,13 @@ Causes, symptoms and guesses are kept apart. If the evidence isn't sufficient, t
 
 A sensor that Windows or the driver doesn't provide is shown as unavailable, never as zero.
 
-Three levels of detail are planned: a tray icon that shows the state of the system, a compact flyout on left click, and a detail view for each resource.
+## Three levels of detail
+
+- **Tray icon:** shows which resource is under the most load, how high that load is and whether something is wrong.
+- **Quick View:** a left click opens all resources side by side, with the last 60 seconds and the diagnosis in plain words.
+- **Detail view:** a click on a resource shows its individual units, limits and biggest processes, over 60 seconds or 10 minutes.
+
+In the settings you choose the app icon, extra tray icons, start with Windows, notifications and the thresholds for VRAM, commit charge and GPU temperature.
 
 ## Footprint
 
@@ -75,7 +81,13 @@ You need Windows 11 x64 and Visual Studio 2022 with the C++ workload and Windows
 ./build.ps1
 ```
 
-The script builds the release configuration and runs the tests. For now the result is a command-line tool that prints every sensor and its availability:
+The script builds the release configuration and runs the tests. Then start the program; it appears in the tray:
+
+```powershell
+./build/Release/ShowMe.exe
+```
+
+A separate command-line tool prints every sensor and its availability:
 
 ```powershell
 ./build/Release/showme_probe.exe info
@@ -86,10 +98,10 @@ Development happens on an NVIDIA RTX 4080. Other graphics cards are untested so 
 
 ## Contributing
 
-Reports from other hardware are especially useful once a build is available. See [CONTRIBUTING.md](CONTRIBUTING.md). For security problems, please read [SECURITY.md](SECURITY.md) first.
+Reports from other hardware are especially useful. See [CONTRIBUTING.md](CONTRIBUTING.md). For security problems, please read [SECURITY.md](SECURITY.md) first.
 
 ## License
 
 [GPL-3.0](LICENSE). You may use, change and share Show Me. If you distribute a modified version, its source code must be available under the same license.
 
-The project page uses the typeface [Archivo](https://github.com/Omnibus-Type/Archivo) under the SIL Open Font License.
+The program and the project page use the typeface [Archivo](https://github.com/Omnibus-Type/Archivo) under the SIL Open Font License.

@@ -26,6 +26,8 @@ Get-FileHash .\ShowMe-0.1.0-win-x64.zip -Algorithm SHA256
 
 Weichen die Werte voneinander ab, starte das Programm nicht.
 
+Prüfen lässt sich auch, ob das Programm zu diesem Quellcode gehört: Der [Build auf den Servern von GitHub](https://github.com/anx22/showme/actions/runs/51492869151) ergab dieselbe `ShowMe.exe` wie in Version 0.1.0, Byte für Byte. Ihr SHA-256 lautet `fb32248556eb5f3e7ea62d5544765986c3d2c1149cf13d0069569b55496fdf1c`. Die ZIP-Dateien unterscheiden sich, weil sie Zeitstempel enthalten.
+
 ## Warum noch ein Systemmonitor?
 
 Eine GPU bei 58 % sagt wenig aus. Vielleicht wartet sie auf einen CPU-Kern, auf Daten vom Laufwerk oder auf Texturen, die nicht mehr in den VRAM passen. Welcher Fall vorliegt, erkennt man erst, wenn man weiß, was sich zuerst verändert hat.

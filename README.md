@@ -26,6 +26,8 @@ Get-FileHash .\ShowMe-0.1.0-win-x64.zip -Algorithm SHA256
 
 If the values differ, don't start the program.
 
+You can also check that the program matches this source code: [GitHub's own build](https://github.com/anx22/showme/actions/runs/51492869151) produced the same `ShowMe.exe` as release 0.1.0, byte for byte. Its SHA-256 is `fb32248556eb5f3e7ea62d5544765986c3d2c1149cf13d0069569b55496fdf1c`. The ZIP files differ because they contain timestamps.
+
 ## Why another system monitor?
 
 A GPU at 58% tells you little. It may be waiting for a CPU core, for data from the drive, or for textures that no longer fit into VRAM. You only see which one when you know what changed first.

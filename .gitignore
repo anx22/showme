@@ -1,5 +1,6 @@
 build/
 dist/
+site/images/
 *.user
 CMakeSettings.json
 .vs/

@@ -79,8 +79,16 @@
   </div>
 </div>
 
+<section class="body" id="windows">
+  <header><h2>Vom Tray zur Ursache</h2><p>Das Tray-Icon zeigt die am stärksten belastete Ressource und ob etwas nicht stimmt. Ein Linksklick öffnet alle nebeneinander. Klickst du eine davon an, siehst du, was hinter ihrer Last steckt.</p><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" alt="Tray-Icons für CPU, GPU, VRAM, RAM, PCIe, Laufwerk und Netz" width="168" height="24" loading="lazy"></picture><p>Echte Messwerte einer Workstation mit RTX 4080 während einer Aufgabe in der Unreal Engine, gezeichnet vom Code des Programms.</p></header>
+  <div class="shots">
+    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../images/quick-view-de-dark.png"><img src="../images/quick-view-de-light.png" alt="Quick View mit VRAM, GPU, PCIe, RAM, CPU, Laufwerk und Netz. Die Diagnose lautet: CPU voll ausgelastet, kein Engpass." width="480" height="540" loading="lazy"></picture><figcaption>Quick View: Die CPU läuft mit 100 %, trotzdem ist alles in Ordnung, und genau das sagt Show Me.</figcaption></figure>
+    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../images/gpu-de-dark.png"><img src="../images/gpu-de-light.png" alt="Detailansicht der GPU mit Lastverlauf, VRAM-Belegung nach Prozess, PCIe-Verkehr, Einheiten, Leistung und Temperatur" width="760" height="592" loading="lazy"></picture><figcaption>GPU im Detail: Last, Einheiten, Grenzen und welches Programm den VRAM belegt.</figcaption></figure>
+  </div>
+</section>
+
 <section class="body" id="measures">
-  <header><h2>Was es misst</h2><p>Das Tray-Icon zeigt den Zustand des Systems, ein Linksklick öffnet alle Ressourcen nebeneinander, und jede hat ihre eigene Detailansicht. Wo Windows oder ein Treiber keinen Messwert liefert, sagt Show Me das, statt eine Null oder eine Schätzung anzuzeigen.</p></header>
+  <header><h2>Was es misst</h2><p>Wo Windows oder ein Treiber keinen Messwert liefert, sagt Show Me das, statt eine Null oder eine Schätzung anzuzeigen.</p></header>
   <table>
     <thead><tr><th scope="col">Ressource</th><th scope="col">Messwerte</th></tr></thead>
     <tbody>
@@ -112,7 +120,7 @@
   <header><h2>Fragen</h2></header>
   <dl class="pairs">
     <div><dt>Überträgt es Daten?</dt><dd>Nein. Telemetrie und Cloud-Dienste sind von vornherein ausgeschlossen. Messwerte bleiben auf deinem Rechner.</dd></div>
-    <div><dt>Wie wird es installiert?</dt><dd>Gar nicht, es ist eine einzelne portable EXE. Bis zur ersten Veröffentlichung baust du sie mit einem Befehl selbst, nötig ist Visual Studio 2022. Geschrieben ist es in C++23 direkt auf Win32 und Direct2D, ohne Electron, WebView oder .NET.</dd></div>
+    <div><dt>Wie wird es installiert?</dt><dd>Gar nicht, es ist eine einzelne portable EXE. Bis zur ersten Veröffentlichung baust du sie mit einem Befehl selbst, nötig ist Visual Studio 2022. Die Oberfläche folgt der Windows-Sprache, auf Deutsch oder Englisch. Geschrieben ist es in C++23 direkt auf Win32 und Direct2D, ohne Electron, WebView oder .NET.</dd></div>
     <div><dt>Welche Grafikkarten werden unterstützt?</dt><dd>Last, VRAM und Temperatur liefert Windows selbst, unabhängig vom Hersteller. Takt, PCIe-Durchsatz und Drosselgründe gibt es nur bei NVIDIA. Entwickelt wird auf einer RTX 4080; andere Karten sind bisher ungetestet.</dd></div>
     <div><dt>Warum ist meine GPU beim Rendern nicht bei 100 %?</dt><dd>Oft liegt die Grenze davor: bei einem einzelnen CPU-Kern, vollem VRAM oder einem langsamen Laufwerk. Der <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.de.md">Leitfaden zu Engpässen</a> zeigt, wie du sie unterscheidest, auch ohne Show Me.</dd></div>
     <div><dt>Was kostet es?</dt><dd>Nichts. Der Quellcode steht unter GPL-3.0: Du darfst ihn nutzen, ändern und weitergeben; weitergegebene Abwandlungen müssen offen bleiben.</dd></div>

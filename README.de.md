@@ -10,15 +10,22 @@
 > Das vollständige Programm liegt in diesem Repository, und du kannst es [selbst bauen](#selbst-bauen). Einen Download gibt es noch nicht. Über **Watch → Custom → Releases** erfährst du von der ersten Veröffentlichung.
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/quick-view-de-dark.png">
+  <img src="docs/images/quick-view-de-light.png" alt="Quick View mit VRAM, GPU, PCIe, RAM, CPU, Laufwerk und Netz. Die Diagnose lautet: CPU voll ausgelastet, kein Engpass." width="480">
+</picture>
+
+*Die Quick View während einer Aufgabe in der Unreal Engine: echte Messwerte, gezeichnet vom Code des Programms.*
+
+## Warum noch ein Systemmonitor?
+
+Eine GPU bei 58 % sagt wenig aus. Vielleicht wartet sie auf einen CPU-Kern, auf Daten vom Laufwerk oder auf Texturen, die nicht mehr in den VRAM passen. Welcher Fall vorliegt, erkennt man erst, wenn man weiß, was sich zuerst verändert hat.
+
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/assets/illustration-de-dark.png">
   <img src="site/assets/illustration-de-light.png" alt="Sechs Ressourcen auf einer Zeitachse: Der VRAM erreicht 98 %, in derselben Sekunde steigt der PCIe-Verkehr und die GPU-Last fällt. VRAM ist als Ursache markiert.">
 </picture>
 
 *Illustration mit Beispielkurven, kein Screenshot.*
-
-## Warum noch ein Systemmonitor?
-
-Eine GPU bei 58 % sagt wenig aus. Vielleicht wartet sie auf einen CPU-Kern, auf Daten vom Laufwerk oder auf Texturen, die nicht mehr in den VRAM passen. Welcher Fall vorliegt, erkennt man erst, wenn man weiß, was sich zuerst verändert hat.
 
 Um diese Frage herum ist Show Me gebaut. Alle Ressourcen teilen dieselben 60 Sekunden, und eine regelbasierte Diagnose sucht nach bekannten Mustern:
 
@@ -49,11 +56,21 @@ Liefert Windows oder der Treiber einen Messwert nicht, erscheint er als nicht ve
 
 ## Drei Ebenen
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.png">
+  <img src="docs/images/tray-light.png" alt="Tray-Icons für CPU, GPU, VRAM, RAM, PCIe, Laufwerk und Netz" width="168">
+</picture>
+
 - **Tray-Icon:** zeigt, welche Ressource am stärksten belastet ist, wie hoch die Last liegt und ob etwas nicht stimmt.
 - **Quick View:** Ein Linksklick öffnet alle Ressourcen nebeneinander, mit den letzten 60 Sekunden und der Diagnose in Worten.
 - **Detailansicht:** Ein Klick auf eine Ressource zeigt ihre einzelnen Einheiten, Grenzen und größten Prozesse, wahlweise über 60 Sekunden oder 10 Minuten.
 
-In den Einstellungen wählst du App-Icon, weitere Tray-Symbole, Autostart, Meldungen und die Schwellen für VRAM, Commit und GPU-Temperatur.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/gpu-de-dark.png">
+  <img src="docs/images/gpu-de-light.png" alt="Detailansicht der GPU mit Lastverlauf, VRAM-Belegung nach Prozess, PCIe-Verkehr, Einheiten, Leistung und Temperatur" width="760">
+</picture>
+
+In den Einstellungen wählst du App-Icon, weitere Tray-Symbole, Autostart, Meldungen, Sprache (Deutsch oder Englisch) und die Schwellen für VRAM, Commit und GPU-Temperatur.
 
 ## Eigenverbrauch
 

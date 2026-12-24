@@ -85,6 +85,10 @@ td:last-child, th:last-child { padding-right: 0; }
 .pairs dt { font-size: 1.25rem; font-weight: 650; line-height: 1.25; margin-bottom: var(--s2); }
 .pairs dd { max-width: 38rem; }
 
+.shots { display: grid; gap: var(--s12); }
+.shots img { display: block; max-width: 100%; height: auto; border: 1px solid var(--hair); border-radius: 8px; }
+.shots figcaption { margin-top: var(--s3); max-width: 38rem; color: var(--ink-2); font-size: 1rem; }
+
 footer { border-top: 1px solid var(--hair); padding: var(--s8) var(--gutter) var(--s12); display: flex; flex-wrap: wrap; gap: var(--s3) var(--s8); font-size: 1rem; }
 footer p { margin-right: auto; color: var(--ink-2); max-width: 40rem; }
 

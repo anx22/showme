@@ -21,9 +21,10 @@ Open an issue first if the change is larger than a fix. Every change has to resp
 
 ## Project page
 
-The page lives in `site/` as plain HTML, CSS and JavaScript, without a build step. Colours, type and spacing are defined in `site/assets/tokens.css`. The English and German versions are separate files and are updated together. To preview it:
+The page lives in `site/` as plain HTML, CSS and JavaScript, without a build step. Colours, type and spacing are defined in `site/assets/tokens.css`. The English and German versions are separate files and are updated together. Its program images come from `docs/images/` and are copied to `site/images/` when the page is published. To preview it:
 
 ```
+cp -r docs/images site/images
 python -m http.server --directory site
 ```
 

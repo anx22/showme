@@ -7,7 +7,18 @@
 [Project page](https://anx22.github.io/showme/) · [How it works](docs/how-it-works.md) · [Bottleneck guide](docs/bottlenecks.md) · [Deutsch](README.de.md)
 
 > [!IMPORTANT]
-> The complete program is in this repository, and you can [build it yourself](#building-from-source). There is no release to download yet. Choose **Watch → Custom → Releases** to hear about the first one. The interface is in German only.
+> The complete program is in this repository, and you can [build it yourself](#building-from-source). There is no release to download yet. Choose **Watch → Custom → Releases** to hear about the first one.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/quick-view-en-dark.png">
+  <img src="docs/images/quick-view-en-light.png" alt="Quick View with VRAM, GPU, PCIe, memory, CPU, drive and network. The diagnosis reads: CPU fully used, no bottleneck." width="480">
+</picture>
+
+*The Quick View during an Unreal Engine job: real readings, drawn by the program’s own code.*
+
+## Why another system monitor?
+
+A GPU at 58% tells you little. It may be waiting for a CPU core, for data from the drive, or for textures that no longer fit into VRAM. You only see which one when you know what changed first.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/assets/illustration-en-dark.png">
@@ -15,10 +26,6 @@
 </picture>
 
 *Illustration with example curves, not a screenshot.*
-
-## Why another system monitor?
-
-A GPU at 58% tells you little. It may be waiting for a CPU core, for data from the drive, or for textures that no longer fit into VRAM. You only see which one when you know what changed first.
 
 Show Me is built around that question. All resources share the same 60 seconds, and a rule-based diagnosis looks for known patterns:
 
@@ -49,11 +56,21 @@ A sensor that Windows or the driver doesn't provide is shown as unavailable, nev
 
 ## Three levels of detail
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.png">
+  <img src="docs/images/tray-light.png" alt="Tray icons for CPU, GPU, VRAM, memory, PCIe, drive and network" width="168">
+</picture>
+
 - **Tray icon:** shows which resource is under the most load, how high that load is and whether something is wrong.
 - **Quick View:** a left click opens all resources side by side, with the last 60 seconds and the diagnosis in plain words.
 - **Detail view:** a click on a resource shows its individual units, limits and biggest processes, over 60 seconds or 10 minutes.
 
-In the settings you choose the app icon, extra tray icons, start with Windows, notifications and the thresholds for VRAM, commit charge and GPU temperature.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/gpu-en-dark.png">
+  <img src="docs/images/gpu-en-light.png" alt="GPU detail view with load history, VRAM usage by process, PCIe traffic, engines, power and temperature" width="760">
+</picture>
+
+In the settings you choose the app icon, extra tray icons, start with Windows, notifications, the language (English or German) and the thresholds for VRAM, commit charge and GPU temperature.
 
 ## Footprint
 

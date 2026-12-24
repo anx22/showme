@@ -109,7 +109,7 @@ private:
     ~Part() { root_.Release(); }
     int index() const { return root_.owner() ? root_.owner()->elements().find(id_) : -1; }
     const Element* element() const { const int i = index(); return i < 0 ? nullptr : &root_.owner()->elements().item[i]; }
-    bool toggles() const { return id_ == act::kAutostart || id_ == act::kVendor || id_ == act::kNotify || (id_ >= act::kExtra && id_ < act::kExtra + kResources); }
+    bool toggles() const { return id_ == act::kAutostart || id_ == act::kVendor || id_ == act::kNotify || id_ == act::kCpuTemp || (id_ >= act::kExtra && id_ < act::kExtra + kResources); }
     bool selectable() const {
         return id_ == act::kMinute || id_ == act::kTenMinutes || (id_ >= act::kDisk && id_ < act::kDisk + kMaxDisks) ||
                (id_ >= act::kNet && id_ < act::kNet + kMaxNets) || (id_ >= act::kAppIcon && id_ < act::kAppIcon + 4) ||

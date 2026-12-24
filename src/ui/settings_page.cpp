@@ -12,7 +12,7 @@ void Painter::settings(const Settings& s, bool autostart, TempSetting temperatur
     c.icon(Icon::Back, 16, 20, 20, 1.25f, t.ink);
     c.text(54, 36, tr(L"Einstellungen", L"Settings"), Style::Head, t.ink);
 
-    textLink(460, 34, 160, tr(L"Grenzwerte zurücksetzen", L"Reset limits"), act::kDefaults);
+    textLink(460, 34, 160, state.undo ? tr(L"Rückgängig", L"Undo") : tr(L"Grenzwerte zurücksetzen", L"Reset limits"), act::kDefaults);
 
     c.text(20, 76, tr(L"App-Icon", L"App icon"), Style::BodyBold, t.ink);
     const wchar_t* const names[] = {L"Chip", tr(L"Leiterbahn", L"Trace"), tr(L"Auge", L"Eye"), tr(L"Engstelle", L"Bottleneck")};
@@ -26,7 +26,7 @@ void Painter::settings(const Settings& s, bool autostart, TempSetting temperatur
 
     float y = 212;
     auto toggle = [&](const wchar_t* name, const wchar_t* hint, int id, bool on, bool possible = true, int link = -1) {
-        if (Element* q = element(12, y - 20, 456, 34, id, name)) { q->selected = on; q->value.add(!possible ? hint : on ? tr(L"ein", L"on") : tr(L"aus", L"off")); }
+        if (Element* q = element(12, y - 20, 456, 34, id, name)) { q->selected = on; q->off = !possible; q->value.add(!possible ? hint : on ? tr(L"ein", L"on") : tr(L"aus", L"off")); }
         if (possible && hot(id)) c.fill(12, y - 20, 456, 34, t.well);
         c.text(20, y, name, Style::Body, possible ? t.ink : t.sec);
         const float right = possible ? 408.f : 460.f;

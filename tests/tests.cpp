@@ -146,11 +146,32 @@ void netCurve() {
     now[idx(0, NetMetric::Down)] = 240; v->h.push(21, 1, now);
     for (int i = 0; i < kMetricCount; ++i) v->s.value[i] = now[i];
     CHECK(std::abs(trayLoad(v->s, v->h, Resource::Net, v->limits) - Reading(*v, {.disk = -1, .net = 0}).netDown(0)) < 0.5f);
+    // Eine Sekunde Spitze ändert den Maßstab nicht.
+    now[idx(0, NetMetric::Down)] = 245;
+    for (int t = 22; t <= 100; ++t) { now[idx(0, NetMetric::Down)] = t == 95 ? 320.f : 245.f; v->h.push(t, 1, now); }
+    CHECK(netScale(v->h, v->limits, v->s, 0, NetMetric::Down) == 250);
+    for (int t = 101; t <= 104; ++t) { now[idx(0, NetMetric::Down)] = 400; v->h.push(t, 1, now); }
+    CHECK(netScale(v->h, v->limits, v->s, 0, NetMetric::Down) == 1000);
     // Was unter den festen Kopf gerollt ist, wird dort nicht getroffen.
     auto e = std::make_unique<Elements>();
     e->add(680, 16, 68, 32, act::kTenMinutes, L"10 min");
     e->add(428, 6, 312, 80, act::kInfo, L"Link")->under = 60;
     CHECK(e->hit(700, 20, true) == 0 && e->hit(700, 70, true) == 1 && e->hit(700, 70) == -1);
+}
+
+// Der Text für Fehlerberichte landet in öffentlichen Meldungen: kein VPN-Anbieter, kein Verbindungsname, nie zu lang.
+void details() {
+    auto s = std::make_unique<Snapshot>();
+    s->clear();
+    s->netCount = 2; s->diskCount = kMaxDisks;
+    wcscpy_s(s->net[0].name, L"Zuhause"); wcscpy_s(s->net[0].device, L"Realtek");
+    wcscpy_s(s->net[1].name, L"GeheimVPN"); wcscpy_s(s->net[1].device, L"GeheimVPN Tunnel"); s->net[1].tunnel = true;
+    for (int i = 0; i < kMaxDisks; ++i) for (int k = 0; k < 63; ++k) s->disk[i].name[k] = L'x';
+    wchar_t text[4096];
+    const int n = systemDetails(text, *s, {});
+    CHECK(n == static_cast<int>(wcslen(text)) && n < 4095);
+    CHECK(!wcsstr(text, L"Geheim") && !wcsstr(text, L"Zuhause") && wcsstr(text, L": VPN") && wcsstr(text, L"Realtek"));
+    CHECK(wcsstr(text, L"NVIDIA ") && wcsstr(text, L"Commit 92"));
 }
 
 void rules() {
@@ -478,6 +499,7 @@ int main() {
     moving();
     setup();
     netCurve();
+    details();
     rules();
     printf("%d Pruefungen, %d Fehler\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

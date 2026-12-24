@@ -94,6 +94,63 @@ float Reading::netShare(NetMetric m, int age) const { return netInfo() ? share(n
 float Reading::netDown(int age) const { return netShare(NetMetric::Down, age); }
 float Reading::netUp(int age) const { return netShare(NetMetric::Up, age); }
 
+// ---- Systemangaben ---------------------------------------------------------------------------
+
+namespace {
+
+// Aus der Registrierung, passend zum Namen der Karte; leer, wenn sie dort nicht steht.
+void driverVersion(const wchar_t* gpu, wchar_t (&out)[32]) {
+    out[0] = 0;
+    for (int i = 0; gpu[0] && i < 32; ++i) {
+        wchar_t key[128], name[128];
+        swprintf_s(key, L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\%04d", i);
+        DWORD bytes = sizeof(name);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"DriverDesc", RRF_RT_REG_SZ, nullptr, name, &bytes) != ERROR_SUCCESS || wcscmp(name, gpu) != 0) continue;
+        bytes = sizeof(out);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"DriverVersion", RRF_RT_REG_SZ, nullptr, out, &bytes) == ERROR_SUCCESS) return;
+        out[0] = 0;
+    }
+}
+
+const wchar_t* condition(Avail a) {
+    const wchar_t* const names[] = {L"ok", L"pending", L"on demand", L"failed", L"off", L"no driver", L"unsupported"};
+    return names[static_cast<int>(a)];
+}
+
+} // namespace
+
+int systemDetails(wchar_t (&out)[4096], const Snapshot& s, const Thresholds& l) {
+    wchar_t build[32]{}, release[32]{}, driver[32];
+    DWORD revision = 0, bytes = sizeof(build);
+    constexpr wchar_t kWindows[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"CurrentBuild", RRF_RT_REG_SZ, nullptr, build, &bytes);
+    bytes = sizeof(release);
+    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, release, &bytes);
+    bytes = sizeof(revision);
+    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"UBR", RRF_RT_REG_DWORD, nullptr, &revision, &bytes);
+    driverVersion(s.gpu.name, driver);
+    int n = 0;
+    auto add = [&](const wchar_t* format, auto... value) {
+        const int more = _snwprintf_s(out + n, std::size(out) - static_cast<size_t>(n), _TRUNCATE, format, value...);
+        n = more < 0 ? static_cast<int>(wcslen(out)) : n + more;
+    };
+    out[0] = 0;
+    add(L"Show Me %s\r\nWindows %s, %s.%lu\r\n", SHOWME_VERSION, release, build, revision);
+    add(L"CPU: %s, %d/%d\r\nRAM: %.1f GB\r\n", s.cpu.name, s.cpu.physical, s.cpu.logical, s.mem.totalGb);
+    add(L"GPU: %s, %.1f GB, PCIe %d.0 x %d, %s %s\r\n", s.gpu.name, s.gpu.vramGb, s.gpu.pcieGen, s.gpu.pcieWidth, tr(L"Treiber", L"driver"), driver[0] ? driver : L"?");
+    for (int i = 0; i < s.diskCount; ++i)
+        add(L"%s: %s, %s, %.0f GB\r\n", tr(L"Laufwerk", L"Drive"), s.disk[i].name, s.disk[i].nvme ? L"NVMe" : s.disk[i].ssd ? L"SSD" : L"HDD", s.disk[i].sizeGb);
+    for (int i = 0; i < s.netCount; ++i) {
+        if (s.net[i].tunnel) add(L"%s: VPN\r\n", tr(L"Netz", L"Network"));
+        else add(L"%s: %s, %.0f/%.0f Mbit/s\r\n", tr(L"Netz", L"Network"), s.net[i].device, s.net[i].linkDown, s.net[i].linkUp);
+    }
+    add(L"%s: CPU %s, %s %s, RAM %s, GPU %s, NVIDIA %s", tr(L"Sensoren", L"Sensors"), condition(s.cpu.load), tr(L"CPU-Temperatur", L"CPU temperature"), condition(s.cpu.temperature), condition(s.mem.state), condition(s.gpu.engines), condition(s.gpu.vendor));
+    for (int i = 0; i < s.diskCount; ++i) add(L", %s %d %s/%s", tr(L"Laufwerk", L"drive"), i + 1, condition(s.disk[i].io), condition(s.disk[i].health));
+    for (int i = 0; i < s.netCount; ++i) add(L", %s %d %s", tr(L"Netz", L"network"), i + 1, condition(s.net[i].state));
+    add(L"\r\n%s: VRAM %.0f %%, Commit %.0f %%, GPU %.0f °C, Internet %.0f/%.0f Mbit/s\r\n", tr(L"Grenzwerte", L"Limits"), l.vramPercent, l.commitPercent, l.gpuHotC, l.internetDownMbit, l.internetUpMbit);
+    return n;
+}
+
 // ---- Texte -----------------------------------------------------------------------------------
 
 const wchar_t* resourceName(Resource r) {

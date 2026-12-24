@@ -51,6 +51,7 @@ private:
     void moveFocus(int dx, int dy);
     void reveal();
     bool copyInfo() const;
+    Thresholds before_;          // Grenzwerte vor dem Zurücksetzen
     void applyFrame();
 
     Host& host_;

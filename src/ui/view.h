@@ -28,6 +28,7 @@ struct Element {
     int id;
     Text name, value;
     bool selected;
+    bool off = false;      // sichtbar, aber gerade nicht bedienbar
     float under = 0;       // darüber liegt der feste Kopf, dort zählt es nicht als getroffen
 };
 
@@ -50,6 +51,7 @@ struct ViewState {
     int hover = -1;          // Element unter dem Zeiger
     int keyboard = -1;       // Element mit Tastaturfokus
     int column = -1;         // Säule unter dem Zeiger, 0 = jüngste
+    bool undo = false;       // Grenzwerte gerade zurückgesetzt, derselbe Klick holt die alten wieder
     bool copied = false;     // Systemangaben liegen in der Zwischenablage
     float mouseX = -1, mouseY = -1;
     float scroll = 0;

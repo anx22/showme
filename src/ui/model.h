@@ -75,6 +75,9 @@ template <class F> float columnMax(const History& h, int step, int back, F&& at)
 }
 
 const wchar_t* resourceName(Resource r);
+// Für Fehlerberichte: Geräte, Versionen, Zustand der Sensoren und Grenzwerte. Ohne Seriennummern, Namen des Rechners
+// oder von Programmen; ein VPN steht dort nur als „VPN“. Liefert die Länge.
+int systemDetails(wchar_t (&out)[4096], const Snapshot& s, const Thresholds& limits);
 Text diskLabel(const DiskInfo& d);                  // „C:“ oder „Laufwerk 2“
 Text plainName(const wchar_t* process);             // ohne „.exe“
 

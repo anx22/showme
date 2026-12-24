@@ -3,8 +3,8 @@
 IDR_PAWNIO_MODULE RCDATA "../../assets/pawnio/AMDFamily17.bin"
 IDR_LICENSE_PAWNIO RCDATA "../../assets/pawnio/COPYING"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0,1,0,0
-PRODUCTVERSION 0,1,0,0
+FILEVERSION 0,2,0,0
+PRODUCTVERSION 0,2,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -13,12 +13,12 @@ BEGIN
     BLOCK "040704B0"
     BEGIN
       VALUE "FileDescription", "Show Me"
-      VALUE "FileVersion", "0.1.0"
+      VALUE "FileVersion", "0.2.0"
       VALUE "InternalName", "ShowMe"
       VALUE "LegalCopyright", "GPL-3.0-only. Schrift Archivo: SIL OFL 1.1. PawnIO-Modul: LGPL-2.1-or-later"
       VALUE "OriginalFilename", "ShowMe.exe"
       VALUE "ProductName", "Show Me"
-      VALUE "ProductVersion", "0.1.0"
+      VALUE "ProductVersion", "0.2.0"
     END
   END
   BLOCK "VarFileInfo"

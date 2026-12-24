@@ -54,7 +54,8 @@ public:
             }
             case UIA_AutomationIdPropertyId: { Text t; t.number(id_, 0); out->vt = VT_BSTR; out->bstrVal = SysAllocString(t.c_str()); break; }
             case UIA_IsKeyboardFocusablePropertyId: boolean(id_ < act::kInfo); break;
-            case UIA_IsEnabledPropertyId: case UIA_IsControlElementPropertyId: case UIA_IsContentElementPropertyId: boolean(true); break;
+            case UIA_IsEnabledPropertyId: { const Element* q = element(); boolean(q && !q->off); break; }
+            case UIA_IsControlElementPropertyId: case UIA_IsContentElementPropertyId: boolean(true); break;
             case UIA_HasKeyboardFocusPropertyId: { IRawElementProviderFragment* f = nullptr; root_.GetFocus(&f); boolean(f && static_cast<Part*>(f)->id_ == id_); if (f) f->Release(); break; }
             default: break;
         }
@@ -93,6 +94,7 @@ public:
 
     IFACEMETHODIMP Invoke() override {
         if (!element() || id_ >= act::kInfo) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (element()->off) return UIA_E_ELEMENTNOTENABLED;
         root_.owner()->invoke(id_);
         return S_OK;
     }

@@ -69,6 +69,7 @@ void Flyout::greet() {
 }
 
 void Flyout::close() {
+    state_.copied = state_.undo = false;
     if (!window_) return;
     const HWND old = window_;
     window_ = nullptr;
@@ -218,7 +219,7 @@ void Flyout::go(Page page, Resource r) {
     state_.page = page;
     state_.resource = r;
     state_.scroll = 0;
-    state_.copied = false;
+    state_.copied = state_.undo = false;
     state_.hover = state_.column = -1;
     if (keyboardId_ >= 0) keyboardId_ = page == Page::Quick && before == Page::Detail ? act::kOpen + static_cast<int>(from) : page == Page::Quick ? act::kOpen : act::kBack;
     place();
@@ -246,6 +247,7 @@ void Flyout::pointer(float x, float y) {
 }
 
 void Flyout::invoke(int id) {
+    if (const int i = elements_.find(id); i >= 0 && elements_.item[i].off) return;
     auto changed = [&] { host_.settingsChanged(); paint(); };
     if (id >= act::kOpen && id < act::kOpen + kResources) {
         go(Page::Detail, static_cast<Resource>(id - act::kOpen));
@@ -280,7 +282,9 @@ void Flyout::invoke(int id) {
     } else if (id == act::kPawnIo) {
         ShellExecuteW(nullptr, L"open", L"https://pawnio.eu", nullptr, nullptr, SW_SHOWNORMAL);
     } else if (id == act::kDefaults) {
-        settings_.limits = {};
+        if (!state_.undo) before_ = settings_.limits;
+        settings_.limits = state_.undo ? before_ : Thresholds{};
+        state_.undo = !state_.undo;
         data_->limits = settings_.limits;
         changed();
     } else if (id == act::kCopyInfo) {
@@ -299,7 +303,7 @@ void Flyout::invoke(int id) {
         const Step which = static_cast<Step>((id - act::kStep) / 2);
         float& v = stepValue(settings_, which);
         const float next = stepped(which, v, (id - act::kStep) % 2 ? 1 : -1);
-        if (next != v) { v = next; data_->limits = settings_.limits; changed(); }
+        if (next != v) { v = next; state_.undo = false; data_->limits = settings_.limits; changed(); }
     }
     if (access_) access_->changed(id);
 }
@@ -338,26 +342,9 @@ void Flyout::reveal() {
     else if (e.y + e.h > high) state_.scroll += e.y + e.h - high;
 }
 
-// Für Fehlerberichte: Geräte, Versionen und Grenzwerte, ohne Seriennummern, Namen des Rechners oder Programme.
 bool Flyout::copyInfo() const {
-    wchar_t text[4096], build[32]{}, release[32]{};
-    DWORD revision = 0, bytes = sizeof(build);
-    constexpr wchar_t kWindows[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
-    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"CurrentBuild", RRF_RT_REG_SZ, nullptr, build, &bytes);
-    bytes = sizeof(release);
-    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, release, &bytes);
-    bytes = sizeof(revision);
-    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"UBR", RRF_RT_REG_DWORD, nullptr, &revision, &bytes);
-    const Snapshot& s = data_->s;
-    const Thresholds& l = settings_.limits;
-    int n = swprintf_s(text, L"Show Me %s\r\nWindows %s, %s.%lu\r\nCPU: %s, %d/%d\r\nRAM: %.1f GB\r\nGPU: %s, %.1f GB, PCIe %d.0 x %d\r\n", SHOWME_VERSION, release, build, revision,
-                       s.cpu.name, s.cpu.physical, s.cpu.logical, s.mem.totalGb, s.gpu.name, s.gpu.vramGb, s.gpu.pcieGen, s.gpu.pcieWidth);
-    for (int i = 0; i < s.diskCount; ++i)
-        n += swprintf_s(text + n, std::size(text) - static_cast<size_t>(n), L"%s: %s, %s, %.0f GB\r\n", tr(L"Laufwerk", L"Drive"), s.disk[i].name, s.disk[i].nvme ? L"NVMe" : s.disk[i].ssd ? L"SSD" : L"HDD", s.disk[i].sizeGb);
-    for (int i = 0; i < s.netCount; ++i)
-        n += swprintf_s(text + n, std::size(text) - static_cast<size_t>(n), L"%s: %s, %.0f/%.0f Mbit/s\r\n", tr(L"Netz", L"Network"), s.net[i].device, s.net[i].linkDown, s.net[i].linkUp);
-    n += swprintf_s(text + n, std::size(text) - static_cast<size_t>(n), L"%s: VRAM %.0f %%, Commit %.0f %%, GPU %.0f °C, Internet %.0f/%.0f Mbit/s\r\n", tr(L"Grenzwerte", L"Limits"),
-                    l.vramPercent, l.commitPercent, l.gpuHotC, l.internetDownMbit, l.internetUpMbit);
+    wchar_t text[4096];
+    const int n = systemDetails(text, data_->s, settings_.limits);
     const HGLOBAL block = GlobalAlloc(GMEM_MOVEABLE, (static_cast<size_t>(n) + 1) * sizeof(wchar_t));
     if (!block) return false;
     if (void* const to = GlobalLock(block)) { memcpy(to, text, (static_cast<size_t>(n) + 1) * sizeof(wchar_t)); GlobalUnlock(block); }

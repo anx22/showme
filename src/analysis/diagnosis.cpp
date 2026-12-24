@@ -44,7 +44,15 @@ double netLimit(double internetMbit, double linkMbit, float rate) {
 
 double netScale(const History& h, const Thresholds& limits, const Snapshot& s, int net, NetMetric m) {
     const bool down = m == NetMetric::Down;
-    return netLimit(down ? limits.internetDownMbit : limits.internetUpMbit, down ? s.net[net].linkDown : s.net[net].linkUp, h.window(idx(net, m), 60).max);
+    const double internet = down ? limits.internetDownMbit : limits.internetUpMbit, link = down ? s.net[net].linkDown : s.net[net].linkUp;
+    // Erst was vier Sekunden anhält, ist das Heimnetz; eine einzelne Spitze darf die volle Internetleitung nicht verdecken.
+    // Vier, weil volle Auslastung frühestens drei Sekunden nach der ersten Messung gemeldet wird.
+    for (int age = 0, run = 0; age < 60; ++age) {
+        const float v = h.at(idx(net, m), age);
+        run = netLimit(internet, link, v) == internet ? 0 : run + 1;
+        if (run == 4) return link;
+    }
+    return internet > 0 ? internet : link;
 }
 
 void Analyzer::reset(int64_t slot) {

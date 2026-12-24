@@ -44,7 +44,7 @@ Ursachen, Symptome und Vermutungen bleiben getrennt. Reicht die Evidenz nicht au
 
 | Ressource | Messwerte |
 |---|---|
-| CPU | Gesamtlast, stärkster Kern, Takt und effektiver Takt, Leistungsaufnahme. Keine Temperatur: Sie ist ohne Kernel-Treiber nicht messbar |
+| CPU | Gesamtlast, stärkster Kern, Takt und effektiver Takt, Leistungsaufnahme. Bei AMD Ryzen auch die Temperatur, als [Zusatzfunktion](#cpu-temperatur) |
 | GPU | 3D, Compute/CUDA, Copy, Video-Encode und Video-Decode getrennt; Temperatur, Leistung. Bei NVIDIA-Karten auch Takt und aktive Limits |
 | VRAM und PCIe | Belegter und vorhandener Speicher. Bei NVIDIA-Karten auch Generation, Breite und Durchsatz der Verbindung |
 | Arbeitsspeicher | Belegt, verfügbar, Commit-Auslastung und Commit-Limit, Hard Page Faults |
@@ -72,6 +72,14 @@ Liefert Windows oder der Treiber einen Messwert nicht, erscheint er als nicht ve
 
 In den Einstellungen wählst du App-Icon, weitere Tray-Symbole, Autostart, Meldungen, Sprache (Deutsch oder Englisch) und die Schwellen für VRAM, Commit und GPU-Temperatur.
 
+## CPU-Temperatur
+
+Prozessoren verraten ihre Temperatur nur einem Kernel-Treiber. Show Me liefert keinen mit, deshalb ist dieser Wert ab Werk aus. Ist [PawnIO](https://pawnio.eu) schon installiert, etwa durch FanControl oder LibreHardwareMonitor, lässt er sich in den Einstellungen einschalten. Das geht mit AMD Ryzen; Intel-Prozessoren werden noch nicht unterstützt.
+
+- Beim Einschalten fragt Windows einmal nach Adminrechten und richtet einen kleinen Dienst ein. Show Me selbst läuft weiter ohne.
+- Der Dienst liest nur diesen einen Wert, nur solange das Fenster von Show Me offen ist, und nimmt keine Befehle anderer Programme an.
+- Beim Ausschalten fragt Windows noch einmal, danach sind Dienst und Ordner vollständig entfernt. Bitte ausschalten, bevor du Show Me löschst.
+
 ## Eigenverbrauch
 
 Das sind Zielwerte für den Betrieb in der Traybar. Die Messwerte stammen später aus dem Testbericht des Release-Builds.
@@ -88,7 +96,7 @@ Das sind Zielwerte für den Betrieb in der Traybar. Die Messwerte stammen späte
 - C++23 auf Win32, Direct2D und DirectWrite. Kein Electron, kein WebView, kein .NET.
 - Eine portable EXE ohne Installer. NVIDIAs Bibliothek NVML belegt allein rund 19 MB und läuft deshalb nur bei Bedarf in einem kurzlebigen Hilfsprozess.
 - Keine Telemetrie, keine Cloud, kein Konto.
-- Kein eigener Kernel-Treiber. Messwerte, die einen bräuchten, erscheinen als nicht verfügbar.
+- Kein eigener Kernel-Treiber. Messwerte, die einen bräuchten, erscheinen als nicht verfügbar. Für die CPU-Temperatur kann ein schon vorhandener PawnIO-Treiber genutzt werden.
 
 ## Selbst bauen
 
@@ -121,4 +129,4 @@ Besonders helfen Rückmeldungen von anderer Hardware. Näheres steht in [CONTRIB
 
 [GPL-3.0](LICENSE). Du darfst Show Me nutzen, ändern und weitergeben. Wer eine Abwandlung verbreitet, muss deren Quellcode unter derselben Lizenz zugänglich machen.
 
-Programm und Projektseite verwenden die Schrift [Archivo](https://github.com/Omnibus-Type/Archivo) unter der SIL Open Font License.
+Programm und Projektseite verwenden die Schrift [Archivo](https://github.com/Omnibus-Type/Archivo) unter der SIL Open Font License. Das [PawnIO-Modul](assets/pawnio) für die CPU-Temperatur stammt von namazso und steht unter LGPL-2.1-or-later.

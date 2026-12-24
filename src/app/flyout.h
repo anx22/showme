@@ -15,6 +15,7 @@ public:
     struct Host {
         virtual void settingsChanged() = 0;
         virtual void autostartToggled() = 0;
+        virtual void cpuTempToggled() = 0;   // fragt nach Adminrechten, das Fenster schließt dabei
         virtual RECT anchor() = 0;           // Rechteck des Tray-Icons, leer wenn unbekannt
     };
 

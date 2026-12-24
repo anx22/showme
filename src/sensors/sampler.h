@@ -3,6 +3,7 @@
 #include "analysis/diagnosis.h"
 #include "core/history.h"
 #include "sensors/cpu.h"
+#include "sensors/cpu_temp.h"
 #include "sensors/disk.h"
 #include "sensors/gpu.h"
 #include "sensors/memory.h"
@@ -49,6 +50,7 @@ private:
     ProcessScanner processes_;
 
     CpuSensor cpu_;
+    CpuTemperature temperature_;
     MemorySensor memory_;
     GpuSensor gpu_;
     DiskSensor disk_;

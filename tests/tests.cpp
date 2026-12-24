@@ -6,6 +6,7 @@
 #include "core/format.h"
 #include "core/history.h"
 #include "core/settings.h"
+#include "sensors/cpu_temp.h"
 #include "ui/tray_icon.h"
 
 using namespace showme;
@@ -207,6 +208,62 @@ void settings() {
     CHECK(s.limits.gpuHotC == 75);
 }
 
+// Der Dienst darf den Treiber nur anfassen, solange jemand liest. Geprüft mit erfundener Quelle, ohne Adminrechte.
+struct FakeSource final : TempSource {
+    volatile LONG reads = 0, rests = 0;
+    volatile TempState next = TempState::Ok;
+    TempState read(float& c) override { InterlockedIncrement(&reads); c = 73.5f; return next; }
+    void rest() override { InterlockedIncrement(&rests); }
+};
+
+void cpuTemperature() {
+    CHECK(cpuTempFromRegister(0x4B800000u) == 75.5f);                 // 604 Achtelgrad
+    CHECK(cpuTempFromRegister(0x4B880000u) == 26.5f && cpuTempFromRegister(0x4B830000u) == 26.5f);
+    CHECK(cpuTempFromRegister(0x4B810000u) == 75.5f);
+    CHECK(cpuTempOffset(L"AMD Ryzen 7 1700X Eight-Core Processor") == -20 && cpuTempOffset(L"AMD Ryzen 7 2700X Eight-Core Processor") == -10);
+    CHECK(cpuTempOffset(L"AMD Ryzen Threadripper 2950X 16-Core Processor") == -27 && cpuTempOffset(L"AMD Ryzen 9 9950X 16-Core Processor") == 0);
+    wchar_t other[] = L"--open", program[] = L"ShowMe.exe";
+    wchar_t* arguments[] = {program, other};
+    CHECK(cpuTempMain(1, arguments, 0) == -1 && cpuTempMain(2, arguments, 0) == -1);
+
+    wchar_t name[64];
+    swprintf_s(name, L"Local\\ShowMe.Test.%lu", GetCurrentProcessId());
+    CpuTemperature reader(name);
+    float v = kMissing;
+    Avail state = Avail::Ok;
+    CHECK(!reader.latest(v, state) && !has(v));                       // kein Dienst
+
+    struct Run { Handle stop, mapping; TempShared* shared; FakeSource source; } run;
+    run.stop = Handle(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+    run.mapping = Handle(CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(TempShared), name));
+    run.shared = static_cast<TempShared*>(MapViewOfFile(run.mapping.get(), FILE_MAP_WRITE, 0, 0, sizeof(TempShared)));
+    const Handle thread(CreateThread(nullptr, 0, [](void* p) -> DWORD { Run& r = *static_cast<Run*>(p); cpuTempServe(r.stop.get(), r.mapping.get(), r.shared, r.source); return 0; }, &run, 0, nullptr));
+    Sleep(1300);
+    CHECK(run.source.reads == 0);                                     // niemand liest: der Treiber bleibt unberührt
+    CHECK(reader.latest(v, state) && state == Avail::Pending && !has(v));
+    Sleep(2000);
+    CHECK(reader.latest(v, state) && state == Avail::Ok && v == 73.5f && run.source.reads > 0);
+    run.source.next = TempState::NoDriver;
+    Sleep(1300);
+    v = kMissing;
+    CHECK(reader.latest(v, state) && state == Avail::NoDriver && !has(v));
+    reader.release();
+    Sleep(1800);
+    const LONG after = run.source.reads;
+    CHECK(run.source.rests > 0);                                      // Treiber wieder losgelassen
+    Sleep(1800);
+    CHECK(run.source.reads == after);
+    SetEvent(run.stop.get());
+    CHECK(WaitForSingleObject(thread.get(), 2000) == WAIT_OBJECT_0);
+    run.source.next = TempState::Ok;
+    run.shared->state = TempState::Ok; run.shared->celsius = 900; run.shared->stampMs = static_cast<LONG64>(GetTickCount64());
+    v = kMissing;
+    CHECK(reader.latest(v, state) && state == Avail::Failed && !has(v));  // unmögliche Zahl wird nicht gezeigt
+    run.shared->celsius = 50; run.shared->version = kTempVersion + 1;
+    CHECK(reader.latest(v, state) && state == Avail::Failed && !has(v));  // anderer Stand des Dienstes
+    UnmapViewOfFile(run.shared);
+}
+
 // Welche Ressource zeigt das Tray-Icon?
 void trayChoice() {
     Snapshot s; s.clear(); s.diskCount = s.netCount = 0;
@@ -251,6 +308,7 @@ void trayPictures() {
 
 int main() {
     settings();
+    cpuTemperature();
     trayChoice();
     trayPictures();
     formats();

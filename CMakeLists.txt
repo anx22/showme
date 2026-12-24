@@ -25,6 +25,8 @@ add_library(showme_core STATIC
   src/core/settings.cpp
   src/sensors/perflib.cpp
   src/sensors/cpu.cpp
+  src/sensors/cpu_temp.cpp
+  src/sensors/cpu_temp_service.cpp
   src/sensors/memory.cpp
   src/sensors/gpu.cpp
   src/sensors/nvidia.cpp
@@ -52,7 +54,9 @@ target_link_libraries(showme_ui PUBLIC showme_core d2d1 dwrite user32)
 add_executable(ShowMe WIN32 src/app/main.cpp src/app/flyout.cpp src/app/access.cpp src/app/app.rc src/app/app.manifest)
 target_link_libraries(ShowMe PRIVATE showme_ui dwmapi shell32 ole32 oleaut32 uiautomationcore delayimp)
 # Zeichnen, Schrift und Bedienungshilfen lädt erst das geöffnete Fenster und gibt sie danach wieder frei.
-target_link_options(ShowMe PRIVATE /DELAY:UNLOAD /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll /DELAYLOAD:uiautomationcore.dll /DELAYLOAD:dwmapi.dll /DELAYLOAD:oleaut32.dll)
+target_link_options(ShowMe PRIVATE /DELAY:UNLOAD /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll /DELAYLOAD:uiautomationcore.dll /DELAYLOAD:dwmapi.dll /DELAYLOAD:oleaut32.dll
+                    # Bibliotheken nur aus System32, nie aus dem Ordner der EXE: Beim Einrichten der CPU-Temperatur läuft sie mit Adminrechten.
+                    /DEPENDENTLOADFLAG:0x800)
 
 add_executable(showme_preview tools/preview.cpp src/ui/assets.rc)
 target_link_libraries(showme_preview PRIVATE showme_ui)

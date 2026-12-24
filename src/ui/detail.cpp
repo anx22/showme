@@ -291,6 +291,7 @@ struct Sheet {
 Text because(Avail a) {
     Text t;
     switch (a) {
+        case Avail::Off: return t.add(tr(L"In den Einstellungen ausgeschaltet", L"Switched off in the settings"));
         case Avail::NoDriver: return t.add(tr(L"Ohne Kernel-Treiber nicht messbar", L"Needs a kernel driver"));
         case Avail::Pending: case Avail::OnDemand: return t.add(tr(L"Wird geladen", L"Loading"));
         case Avail::Failed: return t.add(tr(L"Kein Messwert", L"No reading"));
@@ -395,7 +396,8 @@ void Sheet::cpu() {
     processes(n, ProcessScanner::By::Cpu, L"CPU", L"RAM", [](const ProcessRow& x) { return percentText(x.cpu); }, [](const ProcessRow& x) { return formatGb(x.memGb); }, 0);
     const float w = r.value(Metric::CpuPower), lim = r.value(Metric::CpuLimit);
     limit(n, 0, Icon::Power, tr(L"Leistung", L"Power"), has(w) ? withUnit(w, 0, L"W") : because(q.power), kMissing, !has(w));
-    limit(n, 1, Icon::Temp, tr(L"Temperatur", L"Temperature"), because(q.temperature), kMissing, true);
+    const float temp = r.value(Metric::CpuTemp);
+    limit(n, 1, Icon::Temp, tr(L"Temperatur", L"Temperature"), has(temp) ? withUnit(temp, 0, L"°C") : q.temperature == Avail::Unsupported ? Text{}.add(tr(L"Nur mit AMD Ryzen messbar", L"Only available with AMD Ryzen")) : because(q.temperature), kMissing, !has(temp));
     Text throttle;
     if (!has(lim)) throttle = because(q.clock); else if (lim >= 99.5f) throttle.add(tr(L"keine", L"none")); else throttle.add(tr(L"auf ", L"limited to ")).add(percentText(lim).c_str()).add(tr(L" begrenzt", L""));
     limit(n, 2, Icon::Clock, tr(L"Drosselung", L"Throttling"), throttle, kMissing, !has(lim));

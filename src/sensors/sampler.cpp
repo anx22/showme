@@ -69,6 +69,7 @@ void Sampler::run() {
             CancelWaitableTimer(timer.get());
             processes_.release();
             gpu_.vendorStop();
+            temperature_.release();
         }
         WaitForMultipleObjects(2, waits, FALSE, INFINITE);
     }
@@ -93,6 +94,7 @@ void Sampler::measure() {
     work_.clear();
     work_.slot = slot;
     cpu_.sample(work_);
+    if (visible) temperature_.sample(work_); else { temperature_.release(); work_.cpu.temperature = Avail::OnDemand; }
     memory_.sample(work_);
     gpu_.sample(work_, visible);
     disk_.sample(work_);

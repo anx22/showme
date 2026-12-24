@@ -67,6 +67,10 @@ public:
     void scrollBegin(float dy, float top, float bottom);
     void scrollEnd();
 
+    // Nur für die Layoutprüfung in tools/preview.cpp: meldet jeden gezeichneten Text und jede Fläche.
+    struct Drawn { float x, y, w, h; const wchar_t* text; bool cut; };
+    void (*onDrawn)(const Drawn&) = nullptr;
+
     // Erster Durchgang
     void fill(float x, float y, float w, float h, Color c);
     void dot(float x, float y, float r, Color c, float alpha = 1);

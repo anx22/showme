@@ -2,6 +2,7 @@
 //   showme_preview <Ordner> [Prozent] [Namensteil]   erfundene Beispielwerte, zum Abgleich mit dem Entwurf
 //   showme_preview --en ...                          dasselbe mit englischer Oberfläche
 //   showme_preview --texts                           prüft, ob alle Befundtexte in ihre Zeilen passen
+//   showme_preview --layout                          sucht auf allen Seiten nach gekürzten und überlappenden Texten
 //   showme_preview --live <Ordner> [Prozent]         misst 65 Sekunden auf diesem Rechner und zeichnet diese Werte in beiden Sprachen
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,9 @@
 #include <cstdlib>
 #include <cwchar>
 #include <memory>
+#include <set>
+#include <string>
+#include <vector>
 #include "sensors/nvidia.h"
 #include "sensors/sampler.h"
 #include "ui/tray_icon.h"
@@ -140,6 +144,61 @@ int texts() {
     return cut != 0;
 }
 
+// Zeichnet alle Seiten mit allen Beispielszenen in beiden Sprachen und meldet Texte, die gekürzt werden, aus dem Bild ragen,
+// einander überdecken oder in einen Balken laufen. Der absichtlich überlange Prozessname darf gekürzt werden.
+struct Placed { float x, y, w, h; std::wstring text; bool cut; };
+std::vector<Placed> g_placed;
+
+int layout() {
+    static Canvas canvas;
+    canvas.onDrawn = [](const Canvas::Drawn& d) { g_placed.push_back({d.x, d.y, d.w, d.h, d.text ? d.text : L"", d.cut}); };
+    int texts = 0;
+    std::set<std::wstring> found;
+    for (int variant = 0; variant < 2 * 2 * 6 * (2 + kResources); ++variant) {
+        english = variant & 1;
+        const int scene = variant / 4 % 6, page = variant / 24;
+        const auto data = std::make_unique<ViewData>();
+        fillScene(*data, static_cast<Scene>(scene));
+        ViewState state;
+        state.tenMinutes = variant & 2;
+        state.focus = followBusiest(*data, {});
+        state.page = page == 0 ? Page::Quick : page == 1 ? Page::Settings : Page::Detail;
+        state.resource = static_cast<Resource>(std::max(0, page - 2));
+        if (page > 1 && (state.resource == Resource::Vram || state.resource == Resource::Pcie)) continue;
+        const Reading r(*data, state.focus);
+        const Size size = page > 1 ? detailSize(r, state.resource) : page ? kSettingsSize : kQuickSize;
+        if (!canvas.open(static_cast<int>(size.w * 2), static_cast<int>(size.h * 2), 192)) return 1;
+        Elements elements;
+        g_placed.clear();
+        canvas.frame(kDark.bg, [&] {
+            Painter p{canvas, kDark, elements, state};
+            if (page == 0) p.quick(r); else if (page == 1) p.settings({}, true, static_cast<TempSetting>(scene % 4)); else p.detail(r);
+        });
+        auto report = [&](const wchar_t* what, const Placed& a, const std::wstring& b) {
+            const wchar_t* const where = page == 0 ? L"Übersicht" : page == 1 ? L"Einstellungen" : resourceName(state.resource);
+            found.insert(std::wstring(english ? L"en " : L"de ") + where + L": " + a.text + L"  " + what + L"  " + b);
+        };
+        for (size_t i = 0; i < g_placed.size(); ++i) {
+            const Placed& a = g_placed[i];
+            if (a.text.empty()) continue;
+            ++texts;
+            if (a.cut && a.text.find(L"sehr langen Namen") == std::wstring::npos) report(L"gekürzt", a, L"");
+            if (a.x < 8 || a.x + a.w > size.w - 8 || a.y + a.h > size.h) report(L"ragt hinaus", a, L"");
+            for (size_t k = 0; k < g_placed.size(); ++k) {
+                const Placed& b = g_placed[k];
+                if (k == i || (!b.text.empty() && k < i)) continue;
+                const float across = std::min(a.x + a.w, b.x + b.w) - std::max(a.x, b.x), down = std::min(a.y + a.h, b.y + b.h) - std::max(a.y, b.y);
+                if (across < 1 || down < 5) continue;
+                if (!b.text.empty()) report(L"überdeckt", a, b.text);
+                else if (a.x < b.x - 0.5f || a.x + a.w > b.x + b.w + 0.5f) report(L"läuft in eine Fläche", a, L"");
+            }
+        }
+    }
+    for (const std::wstring& f : found) printf("%ls\n", f.c_str());
+    printf("%d Texte auf allen Seiten, %zu Auffälligkeiten\n", texts, found.size());
+    return !found.empty();
+}
+
 // Echte Messwerte, gezeichnet vom selben Code wie im Fenster: jede Seite hell und dunkel aus demselben Moment.
 int live(const wchar_t* folder, float dpi) {
     static Canvas canvas;
@@ -207,6 +266,7 @@ int wmain(int argc, wchar_t** argv) {
     if (const int helper = nvidiaHelperMain(argc, argv); helper >= 0) return helper;
     if (argc > 1 && !wcscmp(argv[1], L"--en")) { english = true; --argc; ++argv; }
     if (argc > 1 && !wcscmp(argv[1], L"--texts")) return texts();
+    if (argc > 1 && !wcscmp(argv[1], L"--layout")) return layout();
     if (argc > 2 && !wcscmp(argv[1], L"--live")) return live(argv[2], static_cast<float>(argc > 3 ? _wtoi(argv[3]) : 200) * 0.96f);
     const wchar_t* folder = argc > 1 ? argv[1] : L".";
     const float dpi = static_cast<float>(argc > 2 ? _wtoi(argv[2]) : 200) * 0.96f;

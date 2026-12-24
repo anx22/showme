@@ -254,8 +254,7 @@ struct Sheet {
             const float y = 392 + 24 * static_cast<float>(i);
             const Style st = i ? Style::Body : Style::BodyBold;
             c.icon(Icon::Proc, 352, y - 12, 15, 1, t.sec);
-            Text name;
-            name.add(q.name);
+            Text name = plainName(q.name);
             if (q.instances > 1) name.add(L" (").number(q.instances, 0).add(L")");
             const Text value = a(q);
             label(374, y, name.c_str(), st, t.ink, Align::Left, 530 - 10 - c.textWidth(value.c_str(), Style::Body) - 374);

@@ -284,6 +284,7 @@ ID2D1SolidColorBrush* Canvas::brush(Color c, float alpha) {
 
 void Canvas::rect(float x, float y, float w, float h, Color c, float radius, float alpha) {
     if (dots_ || w <= 0 || h <= 0) return;
+    if (onDrawn) onDrawn({x, y, w, h, nullptr, false});
     if (radius <= 0) {
         // Kanten auf Gerätepixel, mindestens ein Pixel breit
         const float x0 = snap(x), y0 = snap(y), one = 1 / scale_;
@@ -413,7 +414,8 @@ void Canvas::text(float x, float baseline, const wchar_t* t, Style s, Color c, A
     if (!makeLayout(t, s, layout.put())) return;
     DWRITE_TEXT_METRICS m{};
     layout->GetMetrics(&m);
-    if (maxWidth > 0 && m.widthIncludingTrailingWhitespace > maxWidth) {
+    const bool cut = maxWidth > 0 && m.widthIncludingTrailingWhitespace > maxWidth;
+    if (cut) {
         const DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
         Com<IDWriteInlineObject> dots;
         dwrite_->CreateEllipsisTrimmingSign(format_[static_cast<int>(s)].get(), dots.put());
@@ -423,6 +425,7 @@ void Canvas::text(float x, float baseline, const wchar_t* t, Style s, Color c, A
     }
     if (a == Align::Right) x -= m.widthIncludingTrailingWhitespace;
     if (a == Align::Center) x -= m.widthIncludingTrailingWhitespace / 2;
+    if (onDrawn) onDrawn({x, baseline - ascent_[static_cast<int>(s)], m.widthIncludingTrailingWhitespace, m.height, t, cut});
     target_->DrawTextLayout({x, snap(baseline + shift_) - shift_ - ascent_[static_cast<int>(s)]}, layout.get(), brush(c), D2D1_DRAW_TEXT_OPTIONS_NONE);
 }
 

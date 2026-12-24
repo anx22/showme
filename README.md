@@ -88,7 +88,7 @@ Processors only reveal their temperature to a kernel driver. Show Me doesn't shi
 
 - Switching it on asks for administrator rights once and sets up a small Windows service. Show Me itself keeps running without them.
 - The service reads this one value, only while the Show Me window is open, and accepts no commands from other programs.
-- Switching it off asks once more and removes the service and its folder completely. Do this before you delete Show Me.
+- Switching it off asks once more and removes the service and its folder completely. Do this before you delete Show Me. If you already have, download it again: the switch in any copy removes the service.
 
 ## Footprint
 

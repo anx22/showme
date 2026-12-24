@@ -88,7 +88,7 @@ Prozessoren verraten ihre Temperatur nur einem Kernel-Treiber. Show Me liefert k
 
 - Beim Einschalten fragt Windows einmal nach Adminrechten und richtet einen kleinen Dienst ein. Show Me selbst läuft weiter ohne.
 - Der Dienst liest nur diesen einen Wert, nur solange das Fenster von Show Me offen ist, und nimmt keine Befehle anderer Programme an.
-- Beim Ausschalten fragt Windows noch einmal, danach sind Dienst und Ordner vollständig entfernt. Bitte ausschalten, bevor du Show Me löschst.
+- Beim Ausschalten fragt Windows noch einmal, danach sind Dienst und Ordner vollständig entfernt. Bitte ausschalten, bevor du Show Me löschst. Falls es schon weg ist: neu herunterladen, der Schalter jeder Kopie entfernt den Dienst.
 
 ## Eigenverbrauch
 

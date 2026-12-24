@@ -90,6 +90,8 @@ Das sind Zielwerte für den Betrieb in der Traybar. Die Messwerte stammen späte
 - Keine Telemetrie, keine Cloud, kein Konto.
 - Kein eigener Kernel-Treiber. Messwerte, die einen bräuchten, erscheinen als nicht verfügbar.
 
+Code und Dokumentation sind mit [Claude Code](https://claude.com/claude-code) entstanden. Die Commits nennen Claude als Mitautor.
+
 ## Selbst bauen
 
 Nötig sind Windows 11 x64 und Visual Studio 2022 mit dem C++-Workload und dem Windows SDK 10.0.26100.

@@ -90,6 +90,8 @@ These are targets for running in the tray. The measured column is filled from th
 - No telemetry, no cloud, no account.
 - No kernel driver of its own. Readings that would require one are reported as unavailable.
 
+Code and documentation were written with [Claude Code](https://claude.com/claude-code). The commits name Claude as co-author.
+
 ## Building from source
 
 You need Windows 11 x64 and Visual Studio 2022 with the C++ workload and Windows SDK 10.0.26100.

@@ -237,8 +237,8 @@ private:
         Finding alarm{}, second{};
         sampler_.read([&](const Snapshot& s, const History& h, const Analyzer& a, const ProcessScanner&) {
             const Diagnosis& d = a.current();
-            if (h.newest() >= 0) main = dominant_.update(s, d, settings_.limits);
-            for (int i = 0; i < kResources; ++i) load[i] = h.newest() < 0 ? kMissing : trayLoad(s, static_cast<Resource>(i), settings_.limits);
+            if (h.newest() >= 0) main = dominant_.update(s, h, d, settings_.limits);
+            for (int i = 0; i < kResources; ++i) load[i] = h.newest() < 0 ? kMissing : trayLoad(s, h, static_cast<Resource>(i), settings_.limits);
             if (d.finding.severity != Severity::None) { cause = causeOf(d.finding.rule); alarm = d.finding; second = d.second; }
         });
         if (alarm.severity == Severity::Warning) state = TrayState::Warning;
@@ -309,10 +309,10 @@ private:
         sampler_.read([&](const Snapshot& s, const History& h, const Analyzer& a, const ProcessScanner&) {
             if (sampler_.paused()) title.add(tr(L"Messung angehalten", L"Measuring paused")); else if (h.newest() < 0) title.add(tr(L"Messung startet", L"Measuring starts")); else title = headline(s, a.current());
             auto part = [&](const wchar_t* name, float v) { if (has(v)) values.add(values.size() ? L", " : L"").add(name).add(L" ").percent(v).add(L" %"); };
-            part(L"CPU", trayLoad(s, Resource::Cpu, settings_.limits));
-            part(L"GPU", trayLoad(s, Resource::Gpu, settings_.limits));
-            part(L"RAM", trayLoad(s, Resource::Ram, settings_.limits));
-            part(L"VRAM", trayLoad(s, Resource::Vram, settings_.limits));
+            part(L"CPU", trayLoad(s, h, Resource::Cpu, settings_.limits));
+            part(L"GPU", trayLoad(s, h, Resource::Gpu, settings_.limits));
+            part(L"RAM", trayLoad(s, h, Resource::Ram, settings_.limits));
+            part(L"VRAM", trayLoad(s, h, Resource::Vram, settings_.limits));
         });
         for (int i = 0; i <= kResources; ++i) {
             if (!slot_[i].added) continue;

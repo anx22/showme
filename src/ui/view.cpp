@@ -13,7 +13,7 @@ Element* Elements::add(float x, float y, float w, float h, int id, const wchar_t
 
 int Elements::hit(float x, float y, bool texts) const {
     for (int i = count - 1; i >= 0; --i)
-        if ((texts || item[i].id < act::kInfo) && x >= item[i].x && x < item[i].x + item[i].w && y >= item[i].y && y < item[i].y + item[i].h) return i;
+        if ((texts || item[i].id < act::kInfo) && y >= item[i].under && x >= item[i].x && x < item[i].x + item[i].w && y >= item[i].y && y < item[i].y + item[i].h) return i;
     return -1;
 }
 
@@ -37,7 +37,9 @@ int cellUnit(double totalGb, int maxCells) {
 }
 
 Element* Painter::element(float x, float y, float w, float h, int id, const wchar_t* name) {
-    return c.firstPass() ? e.add(x, y + dy, w, h, id, name) : nullptr;
+    Element* const q = c.firstPass() ? e.add(x, y + dy, w, h, id, name) : nullptr;
+    if (q) q->under = under;
+    return q;
 }
 
 void Painter::say(float x, float y, float w, float h, const wchar_t* name, const wchar_t* value) {

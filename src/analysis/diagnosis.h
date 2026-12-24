@@ -93,5 +93,7 @@ float gpuLoad(const History& h, int seconds);
 // Womit eine Übertragungsrate zu vergleichen ist: mit der angegebenen Internetbandbreite, solange sie dazu passt.
 // Deutlich schnellere Übertragungen laufen im Heimnetz, dort gilt die Verbindung.
 double netLimit(double internetMbit, double linkMbit, float rate);
+// Dasselbe für die letzte Minute eines Adapters, damit Symbol, Diagnose und Kurve denselben Maßstab haben.
+double netScale(const History& h, const Thresholds& limits, const Snapshot& s, int net, NetMetric m);
 
 } // namespace showme

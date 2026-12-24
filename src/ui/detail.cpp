@@ -587,6 +587,7 @@ void Painter::detail(const Reading& r) {
     }
 
     dy = -state.scroll;
+    under = kHead;
     c.scrollBegin(dy, kHead, height);
     Sheet sheet{*this, c, t, r, r.v.s, res, story, dataColor(t, res), story.severity == Severity::Critical ? t.crit : t.warnFill, state.tenMinutes ? 10 : 1};
     c.rect(20, 204, 720, 1, t.hair);
@@ -607,7 +608,7 @@ void Painter::detail(const Reading& r) {
     c.text(54, foot + 52, story.sentence.c_str(), Style::Body, t.ink, Align::Left, 686);
     say(20, foot + 10, 720, 50, story.title.c_str(), story.sentence.c_str());
     c.scrollEnd();
-    dy = 0;
+    dy = under = 0;
     // Passt die Seite nicht ganz ins Bild, zeigt ein schmaler Balken, wo man ist.
     if (size.h > height + 1) {
         const float track = height - kHead - 8, thumb = std::max(24.f, track * height / size.h);

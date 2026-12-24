@@ -10,6 +10,7 @@
 #include "sensors/nvidia.h"
 #include "ui/model.h"
 #include "ui/tray_icon.h"
+#include "ui/view.h"
 
 using namespace showme;
 
@@ -141,6 +142,15 @@ void netCurve() {
     for (int t = 1; t <= 20; ++t) { now[idx(0, NetMetric::Down)] = t <= 10 ? 200.f : 400.f; v->h.push(t, 1, now); }
     const Reading r(*v, {.disk = -1, .net = 0});
     CHECK(r.netDown(0) > r.netDown(15) && std::abs(r.netDown(0) - 40) < 0.5f && std::abs(r.netDown(15) - 20) < 0.5f);
+    // Nach der Spitze wieder 240 Mbit/s: Symbol und Kurve nennen dieselbe Auslastung.
+    now[idx(0, NetMetric::Down)] = 240; v->h.push(21, 1, now);
+    for (int i = 0; i < kMetricCount; ++i) v->s.value[i] = now[i];
+    CHECK(std::abs(trayLoad(v->s, v->h, Resource::Net, v->limits) - Reading(*v, {.disk = -1, .net = 0}).netDown(0)) < 0.5f);
+    // Was unter den festen Kopf gerollt ist, wird dort nicht getroffen.
+    auto e = std::make_unique<Elements>();
+    e->add(680, 16, 68, 32, act::kTenMinutes, L"10 min");
+    e->add(428, 6, 312, 80, act::kInfo, L"Link")->under = 60;
+    CHECK(e->hit(700, 20, true) == 0 && e->hit(700, 70, true) == 1 && e->hit(700, 70) == -1);
 }
 
 void rules() {
@@ -163,7 +173,7 @@ void rules() {
         auto b = std::make_unique<Bench>(); b->s.gpu.vendor = Avail::Ok; b->s.at(Metric::Gpu3D) = 90; b->s.at(Metric::GpuClock) = 2700; b->run(20);
         b->s.gpu.throttle = ThrottleSupply; b->run(10); CHECK(b->on(Rule::GpuHardware));
         b->s.gpu.throttle = ThrottleUnclear; b->run(20); CHECK(!b->on(Rule::GpuHardware) && !b->on(Rule::GpuUnclear));
-        b->s.at(Metric::GpuClock) = 1500; b->run(10); CHECK(b->on(Rule::GpuUnclear) && !b->on(Rule::GpuHardware));
+        b->s.at(Metric::GpuClock) = 1500; b->run(200); CHECK(b->on(Rule::GpuUnclear) && !b->on(Rule::GpuHardware));
         b->s.at(Metric::GpuClock) = 2700; b->run(20); CHECK(!b->on(Rule::GpuUnclear));
     }
     { auto b = std::make_unique<Bench>(); CHECK(b->run(60).load == Load::Idle && b->a.current().active == 0); }
@@ -398,8 +408,9 @@ void trayChoice() {
     Snapshot s; s.clear(); s.diskCount = s.netCount = 0;
     Diagnosis d; d.load = Load::Normal;
     Dominant pick;
+    const auto h = std::make_unique<History>();
     Thresholds limits;
-    auto at = [&](int64_t slot) { s.slot = slot; return pick.update(s, d, limits); };
+    auto at = [&](int64_t slot) { s.slot = slot; return (h->push(slot, 1, s.value), pick.update(s, *h, d, limits)); };
     s.at(Metric::CpuTotal) = 40; s.at(Metric::Gpu3D) = 45;
     for (int i = 0; i < 10; ++i) CHECK(at(i) == Resource::Cpu);       // fünf Punkte Vorsprung reichen nicht
     s.at(Metric::Gpu3D) = 90;
@@ -412,9 +423,9 @@ void trayChoice() {
     CHECK(at(21) == Resource::Cpu);
     s.netCount = 1; s.net[0].linkDown = s.net[0].linkUp = 1000;        // die Internetbandbreite geht vor
     s.value[idx(0, NetMetric::Down)] = 95; s.value[idx(0, NetMetric::Up)] = 1;
-    CHECK(trayLoad(s, Resource::Net, limits) < 10);
+    CHECK(trayLoad(s, *h, Resource::Net, limits) < 10);
     limits.internetDownMbit = 100;
-    CHECK(trayLoad(s, Resource::Net, limits) == 95);
+    CHECK(trayLoad(s, *h, Resource::Net, limits) == 95);
 }
 
 // Das Bild muss in jeder Größe und jedem Zustand innerhalb der Fläche liegen und bei mehr Last voller werden.
@@ -454,7 +465,7 @@ void setup() {
     CHECK(MoveFileExW(self, moved, 0) && MoveFileExW(moved, self, 0));
     wchar_t command[MAX_PATH + 8];
     swprintf_s(command, L"\"%s\"", self);
-    CHECK(!autostartTargetGone(command) && autostartTargetGone(L"\"X:\\gibt es nicht\\ShowMe.exe\"") && !autostartTargetGone(L"") && !autostartTargetGone(L"\"C:\\a.exe\" --open"));
+    CHECK(!autostartTargetGone(command) && autostartTargetGone(L"\"C:\\gibt es nicht\\ShowMe.exe\"") && !autostartTargetGone(L"\"\\\\gibt-es-nicht\\x\\ShowMe.exe\"") && !autostartTargetGone(L"") && !autostartTargetGone(L"\"C:\\a.exe\" --open"));
 }
 
 int main() {

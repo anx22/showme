@@ -86,11 +86,9 @@ float Reading::diskWrite(int age) const {
 }
 
 Reading::Reading(const ViewData& data, Focus focus) : v(data), f(focus) {
-    const NetInfo* const n = netInfo();
-    if (!n) return;
-    auto scale = [&](NetMetric m, double internet, double link) { return netLimit(internet, link, v.h.window(idx(f.net, m), 60).max); };
-    netScale_[0] = scale(NetMetric::Down, v.limits.internetDownMbit, n->linkDown);
-    netScale_[1] = scale(NetMetric::Up, v.limits.internetUpMbit, n->linkUp);
+    if (!netInfo()) return;
+    netScale_[0] = netScale(v.h, v.limits, v.s, f.net, NetMetric::Down);
+    netScale_[1] = netScale(v.h, v.limits, v.s, f.net, NetMetric::Up);
 }
 float Reading::netShare(NetMetric m, int age) const { return netInfo() ? share(net(m, age), netScale_[m == NetMetric::Up]) : kMissing; }
 float Reading::netDown(int age) const { return netShare(NetMetric::Down, age); }

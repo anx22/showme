@@ -118,7 +118,11 @@ bool autostartTargetGone(const wchar_t* command) {
     wchar_t* const end = wcschr(path, L'"');
     if (!end || end[1]) return false;
     *end = 0;
-    return GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;
+    if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES || (GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)) return false;
+    // Nur wenn das Laufwerk da ist: Eine abgezogene Platte oder ein Netzpfad kommt wieder.
+    if (path[1] != L':' || path[2] != L'\\') return false;
+    path[3] = 0;
+    return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
 }
 
 void repairAutostart() {

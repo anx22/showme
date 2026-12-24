@@ -255,7 +255,7 @@ int live(const wchar_t* folder, float dpi) {
         TrayPicture tray;
         for (int k = 0; k < kResources; ++k) {
             const Resource res = static_cast<Resource>(k);
-            const float load = trayLoad(data->s, res, settings.limits);
+            const float load = trayLoad(data->s, data->h, res, settings.limits);
             tray.draw(32, res, load, has(load) ? static_cast<TrayState>(0) : static_cast<TrayState>(4), theme);
             for (int y = 0; y < tray.size; ++y)
                 for (int x = 0; x < tray.size; ++x)

@@ -109,6 +109,12 @@ bool someoneReads(HANDLE mapping) {
     return NtQueryObject(mapping, ObjectBasicInformation, &info, sizeof(info), nullptr) >= 0 && info.HandleCount > 1;
 }
 
+// Fragt `done` alle 100 ms, höchstens `ms` lang.
+template <class F> bool within(int ms, F&& done) {
+    for (; !done(); ms -= 100) { if (ms <= 0) return false; Sleep(100); }
+    return true;
+}
+
 // ---- Dienst ----------------------------------------------------------------------------------
 
 SERVICE_STATUS_HANDLE g_status = nullptr;
@@ -118,7 +124,7 @@ int g_module = 0;
 void report(DWORD state, DWORD error = NO_ERROR) {
     SERVICE_STATUS s{SERVICE_WIN32_OWN_PROCESS, state, 0, error, 0, 0, 0};
     if (state == SERVICE_RUNNING) s.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
-    else if (state != SERVICE_STOPPED) s.dwWaitHint = 3000;
+    else if (state != SERVICE_STOPPED) s.dwWaitHint = 8000;
     SetServiceStatus(g_status, &s);
 }
 
@@ -154,8 +160,14 @@ void WINAPI serviceMain(DWORD, wchar_t**) {
     // Angemeldete Benutzer dürfen lesen, sonst nichts. Gibt es den Namen schon, gehört er jemand anderem.
     Access readers(L"D:P(A;;GA;;;SY)(A;;GR;;;IU)");
     Handle mapping;
-    if (stop && readers.get()) mapping = Handle(CreateFileMappingW(INVALID_HANDLE_VALUE, readers.get(), PAGE_READWRITE, 0, sizeof(TempShared), kTempMapping));
-    if (!mapping) error = GetLastError(); else if (GetLastError() == ERROR_ALREADY_EXISTS) error = ERROR_ALREADY_EXISTS;
+    // Nach einem Austausch hält ein offenes Fenster den alten Bereich noch wenige Sekunden.
+    if (!stop || !readers.get()) error = ERROR_NOT_ENOUGH_MEMORY;
+    else within(7000, [&] {
+        mapping = Handle(CreateFileMappingW(INVALID_HANDLE_VALUE, readers.get(), PAGE_READWRITE, 0, sizeof(TempShared), kTempMapping));
+        error = GetLastError();
+        if (error == ERROR_ALREADY_EXISTS) mapping.reset(); else if (mapping) error = NO_ERROR;
+        return error != ERROR_ALREADY_EXISTS || WaitForSingleObject(stop.get(), 0) == WAIT_OBJECT_0;
+    });
     auto* const shared = error ? nullptr : static_cast<TempShared*>(MapViewOfFile(mapping.get(), FILE_MAP_WRITE, 0, 0, sizeof(TempShared)));
     if (!error && !shared) error = GetLastError();
     if (shared) {
@@ -180,11 +192,6 @@ public:
 private:
     SC_HANDLE h_;
 };
-
-template <class F> bool within(int ms, F&& done) {
-    for (; !done(); ms -= 100) { if (ms <= 0) return false; Sleep(100); }
-    return true;
-}
 
 DWORD stateOf(SC_HANDLE service, DWORD* process = nullptr) {
     SERVICE_STATUS_PROCESS s{};
@@ -252,7 +259,8 @@ DWORD installNew(HANDLE self) {
     wchar_t keep[] = L"SeChangeNotifyPrivilege\0SeCreateGlobalPrivilege\0";
     SERVICE_REQUIRED_PRIVILEGES_INFOW rights{keep};
     if (!ChangeServiceConfig2W(made, SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO, &rights) || !StartServiceW(made, 0, nullptr)) return GetLastError();
-    return within(5000, [&] { return stateOf(made) == SERVICE_RUNNING; }) ? NO_ERROR : ERROR_SERVICE_REQUEST_TIMEOUT;
+    within(12000, [&] { const DWORD now = stateOf(made); return now == SERVICE_RUNNING || now == SERVICE_STOPPED; });
+    return stateOf(made) == SERVICE_RUNNING ? NO_ERROR : ERROR_SERVICE_REQUEST_TIMEOUT;
 }
 
 } // namespace

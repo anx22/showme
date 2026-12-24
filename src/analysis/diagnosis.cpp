@@ -42,6 +42,11 @@ double netLimit(double internetMbit, double linkMbit, float rate) {
     return internetMbit > 0 && !over(rate, static_cast<float>(internetMbit * 1.25)) ? internetMbit : linkMbit;
 }
 
+double netScale(const History& h, const Thresholds& limits, const Snapshot& s, int net, NetMetric m) {
+    const bool down = m == NetMetric::Down;
+    return netLimit(down ? limits.internetDownMbit : limits.internetUpMbit, down ? s.net[net].linkDown : s.net[net].linkUp, h.window(idx(net, m), 60).max);
+}
+
 void Analyzer::reset(int64_t slot) {
     for (State& s : state_) s = {};
     candidate_ = Load::Normal;
@@ -160,9 +165,12 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
         const float temp = s.at(Metric::GpuTemp), clock = s.at(Metric::GpuClock);
         const History::Window past = h.window(idx(Metric::GpuClock), 120);
         // Gesenkter Takt gehört zum Befund: Das Flag allein flackert auch ohne messbare Folge.
-        const bool slower = has(clock) && past.count > 5 && clock < past.max * 0.97f;
+        // Besteht der Befund schon, gilt der Takt davor weiter: Nach zwei Minuten kennt der Verlauf nur noch den gesenkten.
+        float top = past.max;
+        for (Rule r : {Rule::GpuThermal, Rule::GpuUnclear}) if (const Finding* f = active(r)) top = larger(top, f->before);
+        const bool slower = has(clock) && past.count > 5 && clock < top * 0.97f;
         Finding f{.severity = Severity::Warning, .evidence = slower ? Evidence::Confirmed : Evidence::Likely,
-                  .value = temp, .before = past.max, .after = clock};
+                  .value = temp, .before = top, .after = clock};
         judge(Rule::GpuThermal, t, (why & ThrottleThermal) != 0, (why & ThrottleThermal) != 0, 5, 15, f);
         const bool supply = (why & ThrottleSupply) != 0, unclear = (why & ThrottleUnclear) != 0;
         // Zwei Regeln: Endet das Stromproblem, darf seine Aussage nicht am unklaren Rest hängen bleiben.
@@ -273,7 +281,7 @@ void Analyzer::judgeLoad(const Snapshot& s, const History& h) {
             if (s.net[n].tunnel) continue;
             const float limit = limits_.netPercent - (result_.load == Load::Net ? 10.f : 0.f);
             const float d = h.window(idx(n, NetMetric::Down), 8).mean, u = h.window(idx(n, NetMetric::Up), 8).mean;
-            const double down = netLimit(limits_.internetDownMbit, s.net[n].linkDown, d), up = netLimit(limits_.internetUpMbit, s.net[n].linkUp, u);
+            const double down = netScale(h, limits_, s, n, NetMetric::Down), up = netScale(h, limits_, s, n, NetMetric::Up);
             if ((down > 0 && over(d, static_cast<float>(down * limit / 100))) || (up > 0 && over(u, static_cast<float>(up * limit / 100)))) now = Load::Net;
             busy |= (down > 0 && over(d, static_cast<float>(down * 0.25))) || (up > 0 && over(u, static_cast<float>(up * 0.25)));
         }

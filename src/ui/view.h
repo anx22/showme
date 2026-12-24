@@ -28,6 +28,7 @@ struct Element {
     int id;
     Text name, value;
     bool selected;
+    float under = 0;       // darüber liegt der feste Kopf, dort zählt es nicht als getroffen
 };
 
 struct Elements {
@@ -62,6 +63,7 @@ struct Painter {
     Elements& e;
     ViewState& state;
     float dy = 0;            // Verschiebung des scrollenden Teils, damit Elemente richtig liegen
+    float under = 0;         // bis hier verdeckt der feste Kopf den scrollenden Teil
 
     // Säulenfeld aus Punkten: `value(back)` liefert 0..100 oder NaN. (x, y) ist die Mitte des Punkts unten links.
     template <class F> void columns(float x, float y, int n, int rows, float stepX, float stepY, float radius, Color color, F&& value);

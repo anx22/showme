@@ -97,7 +97,7 @@ HICON TrayPicture::icon() const {
     return icon;
 }
 
-float trayLoad(const Snapshot& s, Resource r, const Thresholds& limits) {
+float trayLoad(const Snapshot& s, const History& h, Resource r, const Thresholds& limits) {
     float best = kMissing;
     auto up = [&](float v) { if (has(v) && (!has(best) || v > best)) best = v; };
     switch (r) {
@@ -111,21 +111,21 @@ float trayLoad(const Snapshot& s, Resource r, const Thresholds& limits) {
             for (int n = 0; n < s.netCount; ++n) {
                 if (s.net[n].tunnel) continue;
                 const float in = s.at(n, NetMetric::Down), out = s.at(n, NetMetric::Up);
-                const double down = netLimit(limits.internetDownMbit, s.net[n].linkDown, in), send = netLimit(limits.internetUpMbit, s.net[n].linkUp, out);
-                if (down > 0) up(static_cast<float>(std::min(100.0, 100 * in / down)));
-                if (send > 0) up(static_cast<float>(std::min(100.0, 100 * out / send)));
+                const double down = netScale(h, limits, s, n, NetMetric::Down), send = netScale(h, limits, s, n, NetMetric::Up);
+                if (down > 0 && has(in)) up(static_cast<float>(std::min(100.0, 100 * in / down)));
+                if (send > 0 && has(out)) up(static_cast<float>(std::min(100.0, 100 * out / send)));
             }
             return best;
         default: return kMissing;
     }
 }
 
-Resource Dominant::update(const Snapshot& s, const Diagnosis& d, const Thresholds& limits) {
+Resource Dominant::update(const Snapshot& s, const History& h, const Diagnosis& d, const Thresholds& limits) {
     if (d.finding.severity != Severity::None) { rival_ = Resource::Count; return now_ = causeOf(d.finding.rule); }
     if (d.load == Load::Idle) { rival_ = Resource::Count; return now_ = Resource::Cpu; }
     // Belegter Speicher ist normal und zählt erst, wenn er knapp wird.
     auto weight = [&](Resource r) {
-        const float v = trayLoad(s, r, limits);
+        const float v = trayLoad(s, h, r, limits);
         return !has(v) || ((r == Resource::Ram || r == Resource::Vram) && v < 90) ? 0.f : v;
     };
     Resource best = Resource::Cpu;

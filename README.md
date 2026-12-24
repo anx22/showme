@@ -7,26 +7,30 @@
 [Project page](https://anx22.github.io/showme/) · [How it works](docs/how-it-works.md) · [Bottleneck guide](docs/bottlenecks.md) · [Deutsch](README.de.md)
 
 > [!IMPORTANT]
-> **[Download the preview version 0.1.0](https://github.com/anx22/showme/releases/tag/v0.1.0)**, unpack it and start `ShowMe.exe`. It needs Windows 11 x64, no installation and no administrator rights. So far it has been tested on one computer only, see [what is still untested](#what-is-still-untested).
+> **[Download the preview version 0.2.0](https://github.com/anx22/showme/releases/tag/v0.2.0)**, unpack it and start `ShowMe.exe`. It needs Windows 11 x64, no installation and no administrator rights. So far it has been tested on one computer only, see [what is still untested](#what-is-still-untested).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/quick-view-en-dark.png">
-  <img src="docs/images/quick-view-en-light.png" alt="Quick View with VRAM, GPU, PCIe, memory, CPU, drive and network. The diagnosis reads: CPU fully used, no bottleneck." width="480">
+  <img src="docs/images/quick-view-en-light.png" alt="Quick View with VRAM, GPU, PCIe, memory, CPU, drive and network. The diagnosis reads: CPU at its limit, the GPU still has headroom." width="480">
 </picture>
 
-*The Quick View during an Unreal Engine job: real readings, drawn by the program’s own code.*
+*The Quick View on a busy workstation: real readings, drawn by the program’s own code.*
 
 ## Windows may warn you
 
 The program isn't signed yet, so Windows may show “Windows protected your PC” at the first start. Before you choose **More info → Run anyway**, compare the checksum of the ZIP with `SHA256SUMS.txt` from the release page:
 
 ```powershell
-Get-FileHash .\ShowMe-0.1.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\ShowMe-0.2.0-win-x64.zip -Algorithm SHA256
 ```
 
 If the values differ, don't start the program.
 
-You can also check that the program matches this source code: [GitHub's own build](https://github.com/anx22/showme/actions/runs/51492869151) produced the same `ShowMe.exe` as release 0.1.0, byte for byte. Its SHA-256 is `fb32248556eb5f3e7ea62d5544765986c3d2c1149cf13d0069569b55496fdf1c`. The ZIP files differ because they contain timestamps.
+With the [GitHub CLI](https://cli.github.com) you can also check that the download was built from this source code on GitHub's own servers:
+
+```powershell
+gh attestation verify .\ShowMe-0.2.0-win-x64.zip --repo anx22/showme
+```
 
 ## Why another system monitor?
 
@@ -44,7 +48,8 @@ Show Me is built around that question. All resources share the same 60 seconds, 
 | What happens | What Show Me concludes |
 |---|---|
 | GPU at 99%, steady clock | Healthy full load, no alert |
-| GPU at 35%, one CPU core at 100% | Possible CPU limit |
+| GPU at 35%, one or two CPU threads at 100% | Possible limit by a single core |
+| GPU at 35%, many CPU threads at 100% | Possible CPU limit |
 | VRAM almost full, transfers rising | Possible VRAM bottleneck |
 | Drive 100% active, low throughput, high latency | I/O bottleneck |
 | Clock falling, thermal limit confirmed by the driver | Thermal throttling |
@@ -82,7 +87,7 @@ A sensor that Windows or the driver doesn't provide is shown as unavailable, nev
   <img src="docs/images/gpu-en-light.png" alt="GPU detail view with load history, VRAM usage by process, PCIe traffic, engines, power and temperature" width="760">
 </picture>
 
-In the settings you choose the app icon, extra tray icons, start with Windows, notifications, the language (English or German) and the thresholds for VRAM, commit charge and GPU temperature.
+In the settings, which open from the overview, you choose the app icon, extra tray icons, start with Windows, notifications, the language (English or German) and the thresholds for VRAM, commit charge and GPU temperature. **Copy system details** puts devices, driver version and sensor state on the clipboard for a bug report, without serial numbers, computer name or VPN provider.
 
 ## CPU temperature
 
@@ -90,6 +95,7 @@ Processors only reveal their temperature to a kernel driver. Show Me doesn't shi
 
 - Switching it on asks for administrator rights once and sets up a small Windows service. Show Me itself keeps running without them.
 - The service reads this one value, only while the Show Me window is open, and accepts no commands from other programs.
+- After updating Show Me, choose **Update the service** in the settings once, so that the service matches the program.
 - Switching it off asks once more and removes the service and its folder completely. Do this before you delete Show Me. If you already have, download it again: the switch in any copy removes the service.
 
 ## Footprint
@@ -103,7 +109,7 @@ Measured in the tray over 60 minutes on a Ryzen 5 5600X with an RTX 4080, while 
 | GPU use | practically 0% | no GPU engine in use |
 | Disk writes | no continuous writes | 0 bytes |
 
-The hour-long run used the build just before the English interface and the CPU temperature were added. A 15-minute check of the released file gave 0.013% CPU and at most 2.4 MB.
+The hour-long run used the build just before the English interface and the CPU temperature were added. A 15-minute check of version 0.1.0 gave 0.013% CPU and at most 2.4 MB.
 
 With a window open, Show Me needs more: 0.2 to 0.3% CPU and 12 to 15 MB, plus about 20 MB for the helper process that reads NVIDIA values. The [measurement report](docs/measurements.md) has the details, including a comparison of the readings with Windows and `nvidia-smi`.
 

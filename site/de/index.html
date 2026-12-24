@@ -39,7 +39,7 @@
   <h1>Sieh, was deine Workstation ausbremst</h1>
   <div class="lead">
     <p>Show Me ist ein Systemmonitor für die Traybar von Windows 11, gemacht für 3D, Rendering und Videoschnitt. CPU, GPU, VRAM, PCIe und Laufwerke liegen auf einer Zeitachse. So siehst du den Moment, in dem eine Ressource die anderen aufhält.</p>
-    <div class="act"><a class="button" href="https://github.com/anx22/showme/releases/tag/v0.1.0">Vorabversion herunterladen</a><span>Version 0.1.0 für Windows 11 x64. Bisher auf einem Rechner getestet.</span></div>
+    <div class="act"><a class="button" href="https://github.com/anx22/showme/releases/tag/v0.2.0">Vorabversion herunterladen</a><span>Version 0.2.0 für Windows 11 x64. Bisher auf einem Rechner getestet.</span></div>
   </div>
 </div>
 
@@ -74,15 +74,15 @@
   </div>
   <div class="axis"><div><span>vor 60 s</span><span>30</span><output>jetzt</output></div><b>%</b></div>
   <div class="verdict" aria-live="polite">
-    <p class="say">VRAM voll, die GPU wartet auf Daten</p>
+    <p class="say">VRAM voll, bremst wahrscheinlich</p>
     <div class="why"><p>Der VRAM erreicht 98 %. In derselben Sekunde steigt der PCIe-Verkehr, und die GPU-Last fällt von 98 auf 58 %. Einzeln betrachtet sind das drei Zahlen ohne Zusammenhang. Auf einer Zeitachse ist es ein Ereignis mit einer Ursache.</p><small>Illustration mit Beispielkurven, keine Aufzeichnung aus dem Programm.</small></div>
   </div>
 </div>
 
 <section class="body" id="windows">
-  <header><h2>Vom Tray zur Ursache</h2><p>Das Tray-Icon zeigt die am stärksten belastete Ressource und ob etwas nicht stimmt. Ein Linksklick öffnet alle nebeneinander. Klickst du eine davon an, siehst du, was hinter ihrer Last steckt.</p><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" alt="Tray-Icons für CPU, GPU, VRAM, RAM, PCIe, Laufwerk und Netz" width="168" height="24" loading="lazy"></picture><p>Echte Messwerte einer Workstation mit RTX 4080 während einer Aufgabe in der Unreal Engine, gezeichnet vom Code des Programms.</p></header>
+  <header><h2>Vom Tray zur Ursache</h2><p>Das Tray-Icon zeigt die am stärksten belastete Ressource und ob etwas nicht stimmt. Ein Linksklick öffnet alle nebeneinander. Klickst du eine davon an, siehst du, was hinter ihrer Last steckt.</p><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" alt="Tray-Icons für CPU, GPU, VRAM, RAM, PCIe, Laufwerk und Netz" width="168" height="24" loading="lazy"></picture><p>Echte Messwerte einer Workstation mit RTX 4080 unter alltäglicher Last, gezeichnet vom Code des Programms.</p></header>
   <div class="shots">
-    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../images/quick-view-de-dark.png"><img src="../images/quick-view-de-light.png" alt="Quick View mit VRAM, GPU, PCIe, RAM, CPU, Laufwerk und Netz. Die Diagnose lautet: CPU voll ausgelastet, kein Engpass." width="480" height="540" loading="lazy"></picture><figcaption>Quick View: Die CPU läuft mit 100 %, trotzdem ist alles in Ordnung, und genau das sagt Show Me.</figcaption></figure>
+    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../images/quick-view-de-dark.png"><img src="../images/quick-view-de-light.png" alt="Quick View mit VRAM, GPU, PCIe, RAM, CPU, Laufwerk und Netz. Die Diagnose lautet: CPU arbeitet am Limit, die GPU hat noch Reserve." width="480" height="540" loading="lazy"></picture><figcaption>Quick View: Die CPU arbeitet am Limit, die GPU hat noch Reserve.</figcaption></figure>
     <figure><picture><source media="(prefers-color-scheme: dark)" srcset="../images/gpu-de-dark.png"><img src="../images/gpu-de-light.png" alt="Detailansicht der GPU mit Lastverlauf, VRAM-Belegung nach Prozess, PCIe-Verkehr, Einheiten, Leistung und Temperatur" width="760" height="592" loading="lazy"></picture><figcaption>GPU im Detail: Last, Einheiten, Grenzen und welches Programm den VRAM belegt.</figcaption></figure>
   </div>
 </section>
@@ -104,7 +104,7 @@
 </section>
 
 <section class="body" id="footprint">
-  <header><h2>Ein Monitor soll nicht selbst zur Last werden</h2><p>Gemessen in der Traybar über 60 Minuten auf einem Ryzen 5 5600X mit RTX 4080, kurz vor den letzten beiden Funktionen; ein Kontrolllauf über 15 Minuten mit der veröffentlichten Datei bestätigt die Werte. Ein offenes Fenster braucht 12 bis 15 MB, dazu rund 20 MB für die NVIDIA-Werte.</p><p><a href="https://github.com/anx22/showme/blob/main/docs/measurements.de.md">Zum Messbericht</a></p></header>
+  <header><h2>Ein Monitor soll nicht selbst zur Last werden</h2><p>Gemessen in der Traybar über 60 Minuten auf einem Ryzen 5 5600X mit RTX 4080, kurz vor den letzten beiden Funktionen; ein Kontrolllauf über 15 Minuten mit Version 0.1.0 bestätigt die Werte. Ein offenes Fenster braucht 12 bis 15 MB, dazu rund 20 MB für die NVIDIA-Werte.</p><p><a href="https://github.com/anx22/showme/blob/main/docs/measurements.de.md">Zum Messbericht</a></p></header>
   <table>
     <thead><tr><th scope="col">In der Traybar</th><th scope="col">Ziel</th><th scope="col">Gemessen</th></tr></thead>
     <tbody>
@@ -122,7 +122,7 @@
     <div><dt>Überträgt es Daten?</dt><dd>Nein. Telemetrie und Cloud-Dienste sind von vornherein ausgeschlossen. Messwerte bleiben auf deinem Rechner.</dd></div>
     <div><dt>Wie wird es installiert?</dt><dd>Gar nicht. ZIP entpacken und ShowMe.exe starten; Adminrechte sind nicht nötig. Die Oberfläche folgt der Windows-Sprache, auf Deutsch oder Englisch. Geschrieben ist es in C++23 direkt auf Win32 und Direct2D, ohne Electron, WebView oder .NET.</dd></div>
     <div><dt>Warum warnt Windows?</dt><dd>Das Programm ist noch nicht signiert, deshalb kann „Der Computer wurde durch Windows geschützt“ erscheinen. Vergleiche die Prüfsumme der ZIP-Datei mit SHA256SUMS.txt auf der Release-Seite. Stimmen sie überein, wähle „Weitere Informationen“ und „Trotzdem ausführen“. <a href="https://github.com/anx22/showme/blob/main/README.de.md#windows-warnt-möglicherweise">So prüfst du es</a></dd></div>
-    <div><dt>Stammt der Download wirklich aus diesem Quellcode?</dt><dd>Ja. Bei Version 0.1.0 ergab der <a href="https://github.com/anx22/showme/actions/runs/51492869151">Build auf den Servern von GitHub</a> dieselbe ShowMe.exe wie im Release, Byte für Byte. <a href="https://github.com/anx22/showme/blob/main/README.de.md#windows-warnt-möglicherweise">Die Prüfsumme</a> steht im README, du kannst sie also selbst vergleichen.</dd></div>
+    <div><dt>Stammt der Download wirklich aus diesem Quellcode?</dt><dd>Ja, und das lässt sich prüfen. Das Release entsteht auf den Servern von GitHub und trägt einen signierten Herkunftsnachweis. <a href="https://github.com/anx22/showme/blob/main/README.de.md#windows-warnt-möglicherweise">Der Befehl</a> steht in der README.</dd></div>
     <div><dt>Zeigt es die CPU-Temperatur?</dt><dd>Bei AMD Ryzen ja, wenn der Treiber <a href="https://pawnio.eu">PawnIO</a> schon installiert ist, etwa durch FanControl oder LibreHardwareMonitor. Eingeschaltet wird sie in den Einstellungen. Windows fragt dann einmal nach Adminrechten und richtet einen kleinen Dienst ein, der beim Ausschalten wieder verschwindet. Intel-Prozessoren werden noch nicht unterstützt.</dd></div>
     <div><dt>Was ist noch ungetestet?</dt><dd>Grafikkarten von AMD und Intel, Prozessoren von Intel, echter Standby, ein Neustart des Explorers, ein Wechsel des Netzwerkadapters, lange Render-Sitzungen und eine Laufzeit über mehrere Tage. <a href="https://github.com/anx22/showme/issues">Rückmeldungen von anderen Rechnern</a> helfen sehr.</dd></div>
     <div><dt>Welche Grafikkarten werden unterstützt?</dt><dd>Last, VRAM und Temperatur liefert Windows selbst, unabhängig vom Hersteller. Takt, PCIe-Durchsatz und Drosselgründe gibt es nur bei NVIDIA. Entwickelt wird auf einer RTX 4080; andere Karten sind bisher ungetestet.</dd></div>
@@ -152,26 +152,26 @@
  "ago": "vor {s} s",
  "cases": {
   "vram": {
-   "say": "VRAM voll, die GPU wartet auf Daten",
+   "say": "VRAM voll, bremst wahrscheinlich",
    "why": "Der VRAM erreicht 98 %. In derselben Sekunde steigt der PCIe-Verkehr, und die GPU-Last fällt von 98 auf 58 %. Einzeln betrachtet sind das drei Zahlen ohne Zusammenhang. Auf einer Zeitachse ist es ein Ereignis mit einer Ursache.",
    "mark": "Ursache"
   },
   "full": {
-   "say": "Volllast, und alles ist in Ordnung",
+   "say": "GPU arbeitet am Limit",
    "why": "Die GPU läuft mit 99 % bei stabilem Takt, und im VRAM ist noch Platz. So soll ein Rendering aussehen. Deshalb wird nichts markiert und nichts gemeldet."
   },
   "core": {
-   "say": "Ein CPU-Kern begrenzt möglicherweise die GPU",
+   "say": "Vermutlich bremst ein CPU-Kern",
    "why": "Die gesamte CPU-Last sähe hier harmlos aus. Ein einzelner Kern steht aber bei 100 %, und gleich darauf fällt die GPU auf rund ein Drittel. Das passt zu einem CPU-Limit, beweist es jedoch nicht; Show Me nennt es deshalb eine Möglichkeit.",
    "mark": "mögliche Ursache"
   },
   "heat": {
-   "say": "Die GPU wird wegen Hitze langsamer",
+   "say": "GPU zu heiß, der Takt sinkt",
    "why": "Die Last bleibt bei 99 %, weshalb eine Lastkurve allein nichts Auffälliges zeigt. Der Takt ist aber um ein Viertel gesunken. Hitze nennt Show Me nur dann als Ursache, wenn der Grafiktreiber ein Thermal-Limit bestätigt.",
    "mark": "gedrosselt"
   },
   "drive": {
-   "say": "Das Laufwerk hält die Arbeit auf",
+   "say": "Laufwerk C: kommt nicht hinterher",
    "why": "Das Laufwerk ist zu 100 % aktiv, und die GPU-Last ist eingebrochen. Sind zugleich der Durchsatz niedrig und die Latenz hoch, ist das Laufwerk überfordert und nicht bloß beschäftigt.",
    "mark": "Ursache"
   }

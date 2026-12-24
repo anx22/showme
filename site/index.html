@@ -39,7 +39,7 @@
   <h1>See what is holding your workstation back</h1>
   <div class="lead">
     <p>Show Me is a system monitor for the Windows 11 tray, made for 3D, rendering and video work. It puts CPU, GPU, VRAM, PCIe and drives on one time axis, so the moment one of them slows the others down is plain to see.</p>
-    <div class="act"><a class="button" href="https://github.com/anx22/showme/releases/tag/v0.1.0">Download the preview</a><span>Version 0.1.0 for Windows 11 x64. Tested on one computer so far.</span></div>
+    <div class="act"><a class="button" href="https://github.com/anx22/showme/releases/tag/v0.2.0">Download the preview</a><span>Version 0.2.0 for Windows 11 x64. Tested on one computer so far.</span></div>
   </div>
 </div>
 
@@ -74,15 +74,15 @@
   </div>
   <div class="axis"><div><span>60 s ago</span><span>30</span><output>now</output></div><b>%</b></div>
   <div class="verdict" aria-live="polite">
-    <p class="say">VRAM is full, the GPU is waiting for data</p>
+    <p class="say">VRAM full, likely the limit</p>
     <div class="why"><p>VRAM reaches 98%. In the same second PCIe traffic climbs and GPU load drops from 98 to 58%. Seen one at a time, these look like three unrelated numbers. On one time axis they are one event with one cause.</p><small>Illustration with example curves, not a recording from the program.</small></div>
   </div>
 </div>
 
 <section class="body" id="windows">
-  <header><h2>From the tray to the cause</h2><p>The tray icon shows the busiest resource and whether something is wrong. A left click opens all of them side by side. Click one to see what is behind its load.</p><picture><source media="(prefers-color-scheme: dark)" srcset="images/tray-dark.png"><img src="images/tray-light.png" alt="Tray icons for CPU, GPU, VRAM, memory, PCIe, drive and network" width="168" height="24" loading="lazy"></picture><p>Real readings from an RTX 4080 workstation during an Unreal Engine job, drawn by the program’s own code.</p></header>
+  <header><h2>From the tray to the cause</h2><p>The tray icon shows the busiest resource and whether something is wrong. A left click opens all of them side by side. Click one to see what is behind its load.</p><picture><source media="(prefers-color-scheme: dark)" srcset="images/tray-dark.png"><img src="images/tray-light.png" alt="Tray icons for CPU, GPU, VRAM, memory, PCIe, drive and network" width="168" height="24" loading="lazy"></picture><p>Real readings from an RTX 4080 workstation under everyday load, drawn by the program’s own code.</p></header>
   <div class="shots">
-    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="images/quick-view-en-dark.png"><img src="images/quick-view-en-light.png" alt="Quick View with VRAM, GPU, PCIe, memory, CPU, drive and network. The diagnosis reads: CPU fully used, no bottleneck." width="480" height="540" loading="lazy"></picture><figcaption>Quick View: the CPU is at 100%, yet nothing is wrong, and Show Me says so.</figcaption></figure>
+    <figure><picture><source media="(prefers-color-scheme: dark)" srcset="images/quick-view-en-dark.png"><img src="images/quick-view-en-light.png" alt="Quick View with VRAM, GPU, PCIe, memory, CPU, drive and network. The diagnosis reads: CPU at its limit, the GPU still has headroom." width="480" height="540" loading="lazy"></picture><figcaption>Quick View: the CPU works at its limit, the GPU still has headroom.</figcaption></figure>
     <figure><picture><source media="(prefers-color-scheme: dark)" srcset="images/gpu-en-dark.png"><img src="images/gpu-en-light.png" alt="GPU detail view with load history, VRAM usage by process, PCIe traffic, engines, power and temperature" width="760" height="592" loading="lazy"></picture><figcaption>GPU in detail: load, engines, limits and which program holds the VRAM.</figcaption></figure>
   </div>
 </section>
@@ -104,7 +104,7 @@
 </section>
 
 <section class="body" id="footprint">
-  <header><h2>A monitor shouldn’t be part of the load</h2><p>Measured in the tray over 60 minutes on a Ryzen 5 5600X with an RTX 4080, just before the last two features were added; a 15-minute check of the released file confirms it. An open window needs 12 to 15 MB, plus about 20 MB for NVIDIA readings.</p><p><a href="https://github.com/anx22/showme/blob/main/docs/measurements.md">Read the measurement report</a></p></header>
+  <header><h2>A monitor shouldn’t be part of the load</h2><p>Measured in the tray over 60 minutes on a Ryzen 5 5600X with an RTX 4080, just before the last two features were added; a 15-minute check of version 0.1.0 confirms it. An open window needs 12 to 15 MB, plus about 20 MB for NVIDIA readings.</p><p><a href="https://github.com/anx22/showme/blob/main/docs/measurements.md">Read the measurement report</a></p></header>
   <table>
     <thead><tr><th scope="col">In the tray</th><th scope="col">Target</th><th scope="col">Measured</th></tr></thead>
     <tbody>
@@ -122,7 +122,7 @@
     <div><dt>Does it send data anywhere?</dt><dd>No. The design rules out telemetry and cloud services. Readings stay on your computer.</dd></div>
     <div><dt>How do I install it?</dt><dd>You don’t have to. Unpack the ZIP and start ShowMe.exe; administrator rights aren’t needed. The interface follows your Windows language, in English or German. Show Me is written in C++23 directly on Win32 and Direct2D, without Electron, WebView or .NET.</dd></div>
     <div><dt>Why does Windows warn me?</dt><dd>The program isn’t signed yet, so Windows may show “Windows protected your PC”. Compare the checksum of the ZIP with SHA256SUMS.txt on the release page. If they match, choose “More info” and “Run anyway”. <a href="https://github.com/anx22/showme#windows-may-warn-you">How to check it</a></dd></div>
-    <div><dt>Does the download match the source code?</dt><dd>Yes. For version 0.1.0, <a href="https://github.com/anx22/showme/actions/runs/51492869151">GitHub’s own build</a> produced the same ShowMe.exe as the release, byte for byte. <a href="https://github.com/anx22/showme#windows-may-warn-you">The checksum</a> is in the README, so you can compare it yourself.</dd></div>
+    <div><dt>Does the download match the source code?</dt><dd>Yes, and you can check it. The release is built on GitHub’s own servers and carries a signed proof of origin. <a href="https://github.com/anx22/showme#windows-may-warn-you">The command</a> is in the README.</dd></div>
     <div><dt>Can it show the CPU temperature?</dt><dd>On AMD Ryzen, yes, if the <a href="https://pawnio.eu">PawnIO</a> driver is already installed, for example because of FanControl or LibreHardwareMonitor. You switch it on in the settings. Windows then asks for administrator rights once and sets up a small service, which disappears again when you switch it off. Intel processors aren’t supported yet.</dd></div>
     <div><dt>What is still untested?</dt><dd>AMD and Intel graphics cards, Intel processors, real standby, an Explorer restart, a change of network adapter, long render sessions and running for several days. <a href="https://github.com/anx22/showme/issues">Reports from other computers</a> help a lot.</dd></div>
     <div><dt>Which graphics cards does it support?</dt><dd>Load, VRAM and temperature come from Windows itself, whatever the make. Clock, PCIe throughput and the reasons for throttling are available for NVIDIA only. Development happens on an RTX 4080; other cards are untested so far.</dd></div>
@@ -152,26 +152,26 @@
  "ago": "{s} s ago",
  "cases": {
   "vram": {
-   "say": "VRAM is full, the GPU is waiting for data",
+   "say": "VRAM full, likely the limit",
    "why": "VRAM reaches 98%. In the same second PCIe traffic climbs and GPU load drops from 98 to 58%. Seen one at a time, these look like three unrelated numbers. On one time axis they are one event with one cause.",
    "mark": "cause"
   },
   "full": {
-   "say": "Full load, and nothing is wrong",
+   "say": "GPU is at its limit",
    "why": "The GPU sits at 99% with a steady clock and VRAM to spare. That is what a render should look like, so nothing is marked and nothing raises an alarm."
   },
   "core": {
-   "say": "One CPU core may be limiting the GPU",
+   "say": "One CPU core is probably the limit",
    "why": "Overall CPU load would look harmless here. A single core is at 100%, though, and the GPU falls to about a third right after. This pattern fits a CPU limit without proving it, so Show Me calls it a possibility.",
    "mark": "possible cause"
   },
   "heat": {
-   "say": "The GPU is slowing down because of heat",
+   "say": "GPU too hot, clock is dropping",
    "why": "Load stays at 99%, so a load graph on its own shows nothing unusual. The clock, however, has dropped by a quarter. Show Me only names heat as the cause if the graphics driver confirms a thermal limit.",
    "mark": "throttled"
   },
   "drive": {
-   "say": "The drive is holding up the work",
+   "say": "Drive C: can't keep up",
    "why": "The drive is active 100% of the time and GPU load has collapsed. If throughput is low and latency high as well, the drive is overwhelmed rather than simply busy.",
    "mark": "cause"
   }

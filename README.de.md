@@ -7,26 +7,30 @@
 [Projektseite](https://anx22.github.io/showme/de/) · [Funktionsweise (Englisch)](docs/how-it-works.md) · [Leitfaden zu Engpässen](docs/bottlenecks.de.md) · [English](README.md)
 
 > [!IMPORTANT]
-> **[Vorabversion 0.1.0 herunterladen](https://github.com/anx22/showme/releases/tag/v0.1.0)**, entpacken und `ShowMe.exe` starten. Nötig ist Windows 11 x64, aber keine Installation und keine Adminrechte. Getestet ist sie bisher nur auf einem Rechner, siehe [Was noch ungetestet ist](#was-noch-ungetestet-ist).
+> **[Vorabversion 0.2.0 herunterladen](https://github.com/anx22/showme/releases/tag/v0.2.0)**, entpacken und `ShowMe.exe` starten. Nötig ist Windows 11 x64, aber keine Installation und keine Adminrechte. Getestet ist sie bisher nur auf einem Rechner, siehe [Was noch ungetestet ist](#was-noch-ungetestet-ist).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/quick-view-de-dark.png">
-  <img src="docs/images/quick-view-de-light.png" alt="Quick View mit VRAM, GPU, PCIe, RAM, CPU, Laufwerk und Netz. Die Diagnose lautet: CPU voll ausgelastet, kein Engpass." width="480">
+  <img src="docs/images/quick-view-de-light.png" alt="Quick View mit VRAM, GPU, PCIe, RAM, CPU, Laufwerk und Netz. Die Diagnose lautet: CPU arbeitet am Limit, die GPU hat noch Reserve." width="480">
 </picture>
 
-*Die Quick View während einer Aufgabe in der Unreal Engine: echte Messwerte, gezeichnet vom Code des Programms.*
+*Die Quick View auf einer ausgelasteten Workstation: echte Messwerte, gezeichnet vom Code des Programms.*
 
 ## Windows warnt möglicherweise
 
 Das Programm ist noch nicht signiert. Beim ersten Start kann deshalb die Meldung „Der Computer wurde durch Windows geschützt“ erscheinen. Bevor du **Weitere Informationen → Trotzdem ausführen** wählst, vergleiche die Prüfsumme der ZIP-Datei mit `SHA256SUMS.txt` von der Release-Seite:
 
 ```powershell
-Get-FileHash .\ShowMe-0.1.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\ShowMe-0.2.0-win-x64.zip -Algorithm SHA256
 ```
 
 Weichen die Werte voneinander ab, starte das Programm nicht.
 
-Prüfen lässt sich auch, ob das Programm zu diesem Quellcode gehört: Der [Build auf den Servern von GitHub](https://github.com/anx22/showme/actions/runs/51492869151) ergab dieselbe `ShowMe.exe` wie in Version 0.1.0, Byte für Byte. Ihr SHA-256 lautet `fb32248556eb5f3e7ea62d5544765986c3d2c1149cf13d0069569b55496fdf1c`. Die ZIP-Dateien unterscheiden sich, weil sie Zeitstempel enthalten.
+Mit der [GitHub CLI](https://cli.github.com) lässt sich auch prüfen, ob der Download auf den Servern von GitHub aus diesem Quellcode gebaut wurde:
+
+```powershell
+gh attestation verify .\ShowMe-0.2.0-win-x64.zip --repo anx22/showme
+```
 
 ## Warum noch ein Systemmonitor?
 
@@ -44,7 +48,8 @@ Um diese Frage herum ist Show Me gebaut. Alle Ressourcen teilen dieselben 60 Sek
 | Was passiert | Was Show Me daraus schließt |
 |---|---|
 | GPU bei 99 %, stabiler Takt | Gesunde Volllast, keine Meldung |
-| GPU bei 35 %, ein CPU-Kern bei 100 % | Mögliches CPU-Limit |
+| GPU bei 35 %, ein oder zwei CPU-Threads bei 100 % | Mögliche Grenze durch einen einzelnen Kern |
+| GPU bei 35 %, viele CPU-Threads bei 100 % | Mögliches CPU-Limit |
 | VRAM fast voll, Transfers nehmen zu | Möglicher VRAM-Engpass |
 | Laufwerk 100 % aktiv, wenig Durchsatz, hohe Latenz | I/O-Engpass |
 | Takt sinkt, Treiber bestätigt Thermal-Limit | Thermische Drosselung |
@@ -82,7 +87,7 @@ Liefert Windows oder der Treiber einen Messwert nicht, erscheint er als nicht ve
   <img src="docs/images/gpu-de-light.png" alt="Detailansicht der GPU mit Lastverlauf, VRAM-Belegung nach Prozess, PCIe-Verkehr, Einheiten, Leistung und Temperatur" width="760">
 </picture>
 
-In den Einstellungen wählst du App-Icon, weitere Tray-Symbole, Autostart, Meldungen, Sprache (Deutsch oder Englisch) und die Schwellen für VRAM, Commit und GPU-Temperatur.
+In den Einstellungen, erreichbar aus der Übersicht, wählst du App-Icon, weitere Tray-Symbole, Autostart, Meldungen, Sprache (Deutsch oder Englisch) und die Schwellen für VRAM, Commit und GPU-Temperatur. **Systemangaben kopieren** legt Geräte, Treiberversion und Zustand der Sensoren für einen Fehlerbericht in die Zwischenablage, ohne Seriennummern, Rechnername oder VPN-Anbieter.
 
 ## CPU-Temperatur
 
@@ -90,6 +95,7 @@ Prozessoren verraten ihre Temperatur nur einem Kernel-Treiber. Show Me liefert k
 
 - Beim Einschalten fragt Windows einmal nach Adminrechten und richtet einen kleinen Dienst ein. Show Me selbst läuft weiter ohne.
 - Der Dienst liest nur diesen einen Wert, nur solange das Fenster von Show Me offen ist, und nimmt keine Befehle anderer Programme an.
+- Nach einem Update von Show Me in den Einstellungen einmal **Dienst aktualisieren** wählen, damit der Dienst zum Programm passt.
 - Beim Ausschalten fragt Windows noch einmal, danach sind Dienst und Ordner vollständig entfernt. Bitte ausschalten, bevor du Show Me löschst. Falls es schon weg ist: neu herunterladen, der Schalter jeder Kopie entfernt den Dienst.
 
 ## Eigenverbrauch
@@ -103,7 +109,7 @@ Gemessen in der Traybar über 60 Minuten auf einem Ryzen 5 5600X mit RTX 4080, w
 | GPU | praktisch 0 % | keine GPU-Einheit belegt |
 | Schreibzugriffe | keine kontinuierlichen | 0 Byte |
 
-Der einstündige Lauf maß den Stand kurz vor der englischen Oberfläche und der CPU-Temperatur. Ein Kontrolllauf über 15 Minuten mit der veröffentlichten Datei ergab 0,013 % CPU und höchstens 2,4 MB.
+Der einstündige Lauf maß den Stand kurz vor der englischen Oberfläche und der CPU-Temperatur. Ein Kontrolllauf über 15 Minuten mit Version 0.1.0 ergab 0,013 % CPU und höchstens 2,4 MB.
 
 Bei offenem Fenster braucht Show Me mehr: 0,2 bis 0,3 % CPU und 12 bis 15 MB, dazu rund 20 MB für den Hilfsprozess, der die NVIDIA-Werte liest. Einzelheiten stehen im [Messbericht](docs/measurements.de.md), auch der Vergleich der Messwerte mit Windows und `nvidia-smi`.
 

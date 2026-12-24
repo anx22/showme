@@ -22,7 +22,7 @@ struct Rig {
     Snapshot s;
     CpuSensor cpu; MemorySensor mem; GpuSensor gpu; DiskSensor disk; NetworkSensor net;
     Rig(bool vendor) { cpu.init(s.cpu); net.init(); if (vendor) gpu.vendorStart(); }
-    void sample(bool all) { s.clear(); cpu.sample(s); mem.sample(s); gpu.sample(s, all); disk.sample(s); net.sample(s); }
+    void sample(bool all) { s.clear(); cpu.sample(s); mem.sample(s); gpu.sample(s, all); disk.sample(s); net.sample(s); cpu.samplePower(s); }
 };
 
 int info() {
@@ -100,7 +100,9 @@ template <class F> void cost(const char* label, int rounds, F&& f) {
 int costs(int rounds) {
     static Rig r(false);
     Snapshot& s = r.s;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);  // wie der Messthread des Programms
     cost("CPU", rounds, [&] { r.cpu.sample(s); });
+    cost("CPU-Leistung", rounds, [&] { r.cpu.samplePower(s); });
     cost("RAM", rounds, [&] { r.mem.sample(s); });
     cost("GPU (Tray)", rounds, [&] { r.gpu.sample(s, false); });
     cost("GPU (alle Engines)", rounds, [&] { r.gpu.sample(s, true); });

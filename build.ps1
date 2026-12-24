@@ -1,7 +1,8 @@
 # Baut Show Me. Voraussetzung: Visual Studio 2022 (C++-Workload) mit Windows SDK 10.0.26100.
 #   ./build.ps1            Release bauen und Tests ausführen
 #   ./build.ps1 -Config Debug
-param([ValidateSet('Release', 'Debug')][string]$Config = 'Release')
+#   ./build.ps1 -Package   zusätzlich dist/ShowMe-<Version>-win-x64.zip mit Prüfsumme erzeugen
+param([ValidateSet('Release', 'Debug')][string]$Config = 'Release', [switch]$Package)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -17,3 +18,19 @@ if ($LASTEXITCODE) { throw 'CMake-Konfiguration fehlgeschlagen.' }
 if ($LASTEXITCODE) { throw 'Build fehlgeschlagen.' }
 & (Join-Path $out "$Config\showme_tests.exe")
 if ($LASTEXITCODE) { throw 'Tests fehlgeschlagen.' }
+if ($Package) {
+    if ($Config -ne 'Release') { throw 'Ein Paket entsteht nur aus dem Release-Build.' }
+    $exe = Join-Path $out 'Release\ShowMe.exe'
+    $name = "ShowMe-$((Get-Item $exe).VersionInfo.ProductVersion)-win-x64"
+    $dist = Join-Path $root 'dist'
+    $folder = Join-Path $dist $name
+    if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    Copy-Item $exe $folder
+    Copy-Item (Join-Path $root 'LICENSE') (Join-Path $folder 'LICENSE.txt')
+    Copy-Item (Join-Path $root 'assets\Archivo-OFL.txt') $folder
+    Compress-Archive -Path $folder -DestinationPath "$folder.zip" -Force
+    $hash = { param($file) "$((Get-FileHash $file -Algorithm SHA256).Hash.ToLower())  $(Split-Path $file -Leaf)" }
+    & $hash "$folder.zip"; & $hash $exe
+    Set-Content (Join-Path $dist 'SHA256SUMS.txt') @((& $hash "$folder.zip"), (& $hash $exe))
+}

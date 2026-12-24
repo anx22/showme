@@ -49,6 +49,8 @@ DWORD WINAPI Sampler::threadMain(void* self) {
 }
 
 void Sampler::run() {
+    // Bei voller Fremdlast käme der Thread sonst erst nach bis zu einer Sekunde an die Reihe. Je Messung rechnet er nur etwa 2 ms.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     cpu_.init(work_.cpu);
     network_.init();
     const Handle timer(CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS));
@@ -95,6 +97,7 @@ void Sampler::measure() {
     gpu_.sample(work_, visible);
     disk_.sample(work_);
     network_.sample(work_);
+    cpu_.samplePower(work_);  // wartet im Windows-Treiber oft 10 bis 100 ms, deshalb nach allen anderen
     if (visible) DiskSensor::sampleFreeSpace(work_);
     if (slot - lastHealth_ >= (visible ? 30 : 600)) { disk_.sampleHealth(work_); lastHealth_ = slot; }
 

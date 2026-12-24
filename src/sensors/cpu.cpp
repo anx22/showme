@@ -41,7 +41,6 @@ void CpuSensor::rebase() {
 void CpuSensor::sample(Snapshot& s) {
     sampleLoad(s);
     sampleClock(s);
-    samplePower(s);
 }
 
 void CpuSensor::sampleLoad(Snapshot& s) {

@@ -7,13 +7,13 @@ namespace showme {
 class CpuSensor {
 public:
     void init(CpuInfo& info);
-    void sample(Snapshot& s);
+    void sample(Snapshot& s);       // Last und Takt
+    void samplePower(Snapshot& s);  // getrennt, weil der Treiber den Abruf warten lässt
     void rebase();  // nach Standby: nächste Messung ist wieder die erste
 
 private:
     void sampleLoad(Snapshot& s);
     void sampleClock(Snapshot& s);
-    void samplePower(Snapshot& s);
 
     struct Times { ULONGLONG idle, total; };
     Times prev_[kMaxCpus]{};

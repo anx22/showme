@@ -45,7 +45,7 @@ void inProfile(wchar_t (&path)[MAX_PATH], bool create) {
 
 } // namespace
 
-void Settings::load() {
+bool Settings::load() {
     // Liegen beide Dateien vor, gilt die neuere: neben der EXE darf vielleicht nicht geschrieben werden.
     wchar_t path[MAX_PATH], other[MAX_PATH];
     besideExe(path);
@@ -53,7 +53,7 @@ void Settings::load() {
     WIN32_FILE_ATTRIBUTE_DATA a{}, b{};
     const bool here = path[0] && GetFileAttributesExW(path, GetFileExInfoStandard, &a);
     const bool there = other[0] && GetFileAttributesExW(other, GetFileExInfoStandard, &b);
-    if (!here && !there) return;
+    if (!here && !there) return false;
     if (!here || (there && CompareFileTime(&b.ftLastWriteTime, &a.ftLastWriteTime) > 0)) wcscpy_s(path, other);
     appIcon = std::clamp(static_cast<int>(GetPrivateProfileIntW(kSection, L"AppIcon", 0, path)), 0, 3);
     vendorAlways = GetPrivateProfileIntW(kSection, L"NvidiaImmer", 0, path) != 0;
@@ -67,6 +67,7 @@ void Settings::load() {
         const float v = wcstof(text, &end);
         if (end != text && v >= f.low && v <= f.high) limits.*f.value = v;
     }
+    return true;
 }
 
 bool Settings::save() const {

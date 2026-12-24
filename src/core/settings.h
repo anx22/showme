@@ -12,7 +12,7 @@ struct Settings {
     int language = 0;            // 0 wie Windows, 1 Deutsch, 2 Englisch
     Thresholds limits;
 
-    void load();
+    bool load();                 // false: noch keine Datei, also der erste Start
     bool save() const;
     void applyLanguage() const;  // wie Windows: Deutsch bei deutscher Anzeigesprache, sonst Englisch
 };

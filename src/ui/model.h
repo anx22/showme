@@ -87,6 +87,7 @@ struct Story {
 };
 Text headline(const Snapshot& s, const Diagnosis& d);
 Story describe(const Reading& r);
+Story welcome();                                    // Hinweis beim allerersten Start
 Resource causeOf(Rule r);
 
 } // namespace showme

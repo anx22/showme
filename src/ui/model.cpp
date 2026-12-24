@@ -178,6 +178,16 @@ Text headline(const Snapshot& s, const Diagnosis& d) {
     }
 }
 
+Story welcome() {
+    Story st;
+    st.title.add(tr(L"Show Me läuft neben der Uhr", L"Show Me runs next to the clock"));
+    auto line = [&](int i, Icon icon, const wchar_t* text) { st.line[i].icon = icon; st.line[i].text.add(text); };
+    line(0, Icon::Cpu, tr(L"Klick auf das Symbol öffnet diese Übersicht", L"Click the icon to open this overview"));
+    line(1, Icon::Controller, tr(L"Rechtsklick zeigt Einstellungen und Beenden", L"Right-click for settings and quit"));
+    line(2, Icon::Copy, tr(L"Verdeckt? Pfeil neben der Uhr öffnen, Symbol herausziehen", L"Hidden? Open the arrow by the clock, drag the icon out"));
+    return st;
+}
+
 Story describe(const Reading& r) {
     const ViewData& v = r.v;
     const Snapshot& s = v.s;

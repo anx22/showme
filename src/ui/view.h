@@ -42,6 +42,7 @@ struct ViewState {
     Page page = Page::Quick;
     Resource resource = Resource::Gpu;
     bool tenMinutes = false;
+    bool welcome = false;    // erster Start: Hinweis statt Befund, solange nichts vorliegt
     Focus focus;             // Laufwerk und Adapter im Bild
     bool pinnedDisk = false, pinnedNet = false;  // vom Benutzer gewählt
     int hover = -1;          // Element unter dem Zeiger

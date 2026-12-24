@@ -64,7 +64,8 @@ int hoverColumn(const ViewState& s, const Elements& e) {
 
 void Painter::quick(const Reading& r) {
     const ViewData& v = r.v;
-    const Story story = describe(r);
+    Story story = describe(r);
+    if (state.welcome && story.severity == Severity::None) story = welcome();
     const bool critical = story.severity == Severity::Critical;
     const Color alarm = critical ? t.crit : t.warnFill;
     const int column = state.column;

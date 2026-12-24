@@ -27,7 +27,7 @@ public:
     App() : sampler_(settings_.limits), flyout_(*this, sampler_, settings_) {}
 
     int run(int command) {
-        settings_.load();
+        const bool first = !settings_.load();
         settings_.applyLanguage();
         sampler_.configure(settings_.limits);
         sampler_.setVendorAlways(settings_.vendorAlways);
@@ -43,7 +43,12 @@ public:
         const HPOWERNOTIFY power = RegisterPowerSettingNotification(window_, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         updateTray(true);
         if (!sampler_.start(window_, kSampled)) { removeTray(); return 2; }
-        if (command == kOpen || command == kSettings) flyout_.open(command == kOpen ? Page::Quick : Page::Settings);
+        // Windows 11 versteckt neue Symbole. Beim allerersten Start zeigt sich Show Me deshalb einmal von selbst;
+        // die angelegte Datei merkt sich das, damit der Autostart still bleibt.
+        const bool greet = first && (settings_.save() || !autostartEnabled());
+        if (command == kSettings) flyout_.open(Page::Settings);
+        else if (greet) flyout_.greet();
+        else if (command == kOpen) flyout_.open(Page::Quick);
         MSG m;
         while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
         flyout_.close();

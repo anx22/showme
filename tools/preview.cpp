@@ -117,6 +117,12 @@ int texts() {
             widest = std::max(widest, w / room);
             if (w > room) { ++cut; printf("%s Regel %d, %.0f statt %.0f: %ls\n", english ? "en" : "de", rule, w, room, x.c_str()); }
         };
+        for (int k = 0; k < 2; ++k) {
+            english = k == 1;
+            const Story hello = welcome();
+            fits(hello.title, Style::Title, 340, -1);
+            for (const Story::Line& l : hello.line) fits(l.text, Style::Body, 412, -1);
+        }
         for (int variant = 0; variant < 2 * 11 * 4; ++variant) {
             english = variant % 2;
             const int rule = variant / 2 % 11, kind = variant / 22;

@@ -23,6 +23,7 @@ public:
     ~Flyout() { close(); }
 
     bool open(Page page);
+    void greet();                // Übersicht mit einem Hinweis zum Tray-Symbol, bis sie schließt
     void close();
     bool isOpen() const { return window_ != nullptr; }
     Page page() const { return state_.page; }

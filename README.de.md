@@ -90,8 +90,6 @@ Das sind Zielwerte für den Betrieb in der Traybar. Die Messwerte stammen späte
 - Keine Telemetrie, keine Cloud, kein Konto.
 - Kein eigener Kernel-Treiber. Messwerte, die einen bräuchten, erscheinen als nicht verfügbar.
 
-Code und Dokumentation sind mit [Claude Code](https://claude.com/claude-code) entstanden. Die Commits nennen Claude als Mitautor.
-
 ## Selbst bauen
 
 Nötig sind Windows 11 x64 und Visual Studio 2022 mit dem C++-Workload und dem Windows SDK 10.0.26100.
@@ -114,6 +112,8 @@ Ein eigenes Kommandozeilenwerkzeug gibt alle Sensoren und ihre Verfügbarkeit au
 ```
 
 Entwickelt wird auf einer NVIDIA RTX 4080. Andere Grafikkarten sind bisher ungetestet.
+
+Show Me wurde mit Claude entwickelt, einem KI-Modell von Anthropic.
 
 ## Mitmachen
 

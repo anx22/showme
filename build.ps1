@@ -29,6 +29,7 @@ if ($Package) {
     Copy-Item $exe $folder
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $folder 'LICENSE.txt')
     Copy-Item (Join-Path $root 'assets\Archivo-OFL.txt') $folder
+    Copy-Item (Join-Path $root 'assets\pawnio\COPYING') (Join-Path $folder 'PawnIO-Modul-LGPL.txt')
     Compress-Archive -Path $folder -DestinationPath "$folder.zip" -Force
     $hash = { param($file) "$((Get-FileHash $file -Algorithm SHA256).Hash.ToLower())  $(Split-Path $file -Leaf)" }
     & $hash "$folder.zip"; & $hash $exe

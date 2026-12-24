@@ -14,15 +14,15 @@ using namespace showme;
 namespace {
 
 const char* name(Avail a) {
-    constexpr const char* n[] = {"ok", "wartet", "bei Bedarf", "ausgefallen", "ohne Kernel-Treiber nicht messbar", "nicht geliefert"};
+    constexpr const char* n[] = {"ok", "wartet", "bei Bedarf", "ausgefallen", "ausgeschaltet", "ohne Kernel-Treiber nicht messbar", "nicht geliefert"};
     return n[static_cast<int>(a)];
 }
 
 struct Rig {
     Snapshot s;
-    CpuSensor cpu; MemorySensor mem; GpuSensor gpu; DiskSensor disk; NetworkSensor net;
+    CpuSensor cpu; CpuTemperature temperature; MemorySensor mem; GpuSensor gpu; DiskSensor disk; NetworkSensor net;
     Rig(bool vendor) { cpu.init(s.cpu); net.init(); if (vendor) gpu.vendorStart(); }
-    void sample(bool all) { s.clear(); cpu.sample(s); mem.sample(s); gpu.sample(s, all); disk.sample(s); net.sample(s); cpu.samplePower(s); }
+    void sample(bool all) { s.clear(); cpu.sample(s); temperature.sample(s); mem.sample(s); gpu.sample(s, all); disk.sample(s); net.sample(s); cpu.samplePower(s); }
 };
 
 int info() {
@@ -33,7 +33,7 @@ int info() {
     DiskSensor::sampleFreeSpace(r.s);
     const Snapshot& s = r.s;
     printf("CPU  %ls, %d Kerne, %d Threads, Basis %.0f MHz\n", s.cpu.name, s.cpu.physical, s.cpu.logical, s.cpu.baseMhz);
-    printf("     Last %s, Takt %s, Leistung %s, Temperatur %s\n", name(s.cpu.load), name(s.cpu.clock), name(s.cpu.power), name(s.cpu.temperature));
+    printf("     Last %s, Takt %s, Leistung %s, Temperatur %s (%.1f C)\n", name(s.cpu.load), name(s.cpu.clock), name(s.cpu.power), name(s.cpu.temperature), s.at(Metric::CpuTemp));
     printf("RAM  %.1f GiB, Commit %.1f von %.1f GiB\n", s.mem.totalGb, s.mem.commitGb, s.mem.commitLimitGb);
     printf("GPU  %ls, %.2f GiB nutzbar, Engines %s, NVML %s\n", s.gpu.name, s.gpu.vramGb, name(s.gpu.engines), name(s.gpu.vendor));
     printf("     Compute getrennt: %s, Limit %.0f W / %.0f C, PCIe %d.0 x%d (max %d.0), theoretisch %.1f GB/s\n", s.gpu.computeSeparate ? "ja" : "nein",
@@ -51,7 +51,7 @@ int info() {
 
 int watch(int seconds) {
     static Rig r(true);
-    printf("t;cpu;kern;mhz;effektiv;cpu_w;ram;commit;faults;3d;compute;copy;enc;dec;vram_gib;shared_gib;memctl;rx;tx;gpu_w;gpu_c;gpu_mhz;drossel");
+    printf("t;cpu;kern;mhz;effektiv;cpu_w;cpu_c;ram;commit;faults;3d;compute;copy;enc;dec;vram_gib;shared_gib;memctl;rx;tx;gpu_w;gpu_c;gpu_mhz;drossel");
     r.sample(true);
     for (int i = 0; i < r.s.diskCount; ++i) printf(";d%d_r;d%d_w;d%d_akt;d%d_ms", r.s.disk[i].number, r.s.disk[i].number, r.s.disk[i].number, r.s.disk[i].number);
     for (int i = 0; i < r.s.netCount; ++i) printf(";n%d_down;n%d_up", i, i);
@@ -61,7 +61,7 @@ int watch(int seconds) {
         r.sample(true);
         SYSTEMTIME st; GetLocalTime(&st);
         printf("%02d:%02d:%02d", st.wHour, st.wMinute, st.wSecond);
-        constexpr Metric cols[] = {Metric::CpuTotal, Metric::CpuMaxCore, Metric::CpuClock, Metric::CpuEffective, Metric::CpuPower, Metric::MemUsed, Metric::MemCommit,
+        constexpr Metric cols[] = {Metric::CpuTotal, Metric::CpuMaxCore, Metric::CpuClock, Metric::CpuEffective, Metric::CpuPower, Metric::CpuTemp, Metric::MemUsed, Metric::MemCommit,
             Metric::MemHardFaults, Metric::Gpu3D, Metric::GpuCompute, Metric::GpuCopy, Metric::GpuEncode, Metric::GpuDecode, Metric::GpuVramGb, Metric::GpuSharedGb,
             Metric::GpuMemCtl, Metric::GpuPcieRx, Metric::GpuPcieTx, Metric::GpuPower, Metric::GpuTemp, Metric::GpuClock};
         for (Metric m : cols) has(r.s.at(m)) ? printf(";%.2f", r.s.at(m)) : printf(";-");

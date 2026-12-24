@@ -20,6 +20,7 @@ enum class Metric : uint16_t {
     CpuEffective,   // MHz, einschließlich Leerlaufzeit
     CpuPower,       // W, gesamtes Prozessorgehäuse
     CpuLimit,       // % Leistungsgrenze durch die Firmware (100 = keine)
+    CpuTemp,        // °C, nur mit eingeschalteter Zusatzfunktion und offenem Fenster
     MemUsed,        // %
     MemUsedGb,      // GiB
     MemCommit,      // % des Commit-Limits
@@ -61,6 +62,7 @@ enum class Avail : uint8_t {
     Pending,      // noch kein zweiter Messpunkt oder Sensor startet gerade
     OnDemand,     // wird nur bei geöffnetem Fenster gemessen
     Failed,       // vorübergehend ausgefallen
+    Off,          // Zusatzfunktion ist nicht eingeschaltet
     NoDriver,     // ohne Kernel-Treiber nicht messbar
     Unsupported,  // Gerät oder Treiber liefert den Wert nicht
 };
@@ -73,7 +75,7 @@ struct CpuInfo {
     float core[kMaxCpus]{};      // letzte Auslastung je logischem Prozessor in %
     uint32_t limitFlags = 0;
     Avail load = Avail::Pending, clock = Avail::Pending, power = Avail::Pending;
-    Avail temperature = Avail::NoDriver;
+    Avail temperature = Avail::OnDemand;
 };
 
 struct MemInfo {

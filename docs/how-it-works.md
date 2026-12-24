@@ -32,7 +32,7 @@ In the tray, Windows may shift a measurement slightly to combine it with other w
 
 | Resource | Source | Limits |
 |---|---|---|
-| CPU | System information and performance counters | Temperature needs a kernel driver and is therefore unavailable. Power draw depends on the processor's energy counters. |
+| CPU | System information and performance counters | Temperature is optional, see below. Power draw depends on the processor's energy counters. |
 | GPU load, VRAM, temperature | Windows graphics kernel | Not tied to a manufacturer, but only tested on NVIDIA so far. With several cards, the one with the most dedicated memory is shown. |
 | GPU clock, PCIe throughput, limits, throttle reasons | NVML | NVIDIA only |
 | Drives | Storage queries without read or write access | No administrator rights needed. Temperature and health are read for SSDs only. |
@@ -41,11 +41,19 @@ In the tray, Windows may shift a measurement slightly to combine it with other w
 
 Loading NVML takes up about 19 MB that isn't released afterwards. It therefore runs in a helper process, started from the same EXE while a window is open or when a hot GPU has to be checked for throttling. When the helper ends, the memory is free again.
 
+The CPU temperature sits in a register that only a kernel driver can read. Show Me uses the PawnIO driver if it is already installed and the option is switched on. PawnIO only answers administrators, so a Windows service does the reading:
+
+- It is a copy of the same EXE in its own folder under Program Files, where only administrators can replace it.
+- It reads one register of AMD Zen processors, with the same lock that LibreHardwareMonitor and FanControl use, and puts the number into shared memory. Logged-on users can read that memory and nothing else. There is no channel for commands.
+- It looks once per second whether someone has the shared memory open. Show Me does that only while its window is open; otherwise the service leaves the driver alone.
+- It uses about 1.1 MB of private memory. In 25 seconds idle and 25 seconds of readings, its CPU time stayed below what Windows can count (about 16 ms), measured on a Ryzen 5 5600X.
+- The option is on when the service exists. Switching it off removes the service, the file and the folder.
+
 The window, its fonts and its drawing surface exist only while it is open. Everything is drawn by the CPU, so the display uses no GPU memory of its own. The image is redrawn once per second and when you point at something. After closing, the memory goes back to Windows within a few seconds.
 
 Settings are written to `ShowMe.ini` next to the EXE, or to `%LOCALAPPDATA%\ShowMe` if that folder is read-only, and only when you change something.
 
-A missing value always carries a reason: not ready yet, measured on demand, temporarily failed, impossible without a kernel driver, or not supported by the device.
+A missing value always carries a reason: not ready yet, measured on demand, temporarily failed, switched off, impossible without a kernel driver, or not supported by the device.
 
 ## How a finding comes about
 

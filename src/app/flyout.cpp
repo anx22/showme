@@ -130,7 +130,7 @@ void Flyout::place() {
     GetMonitorInfoW(monitor, &info);
     const RECT& w = info.rcWork;
     float dpi = dpiOf(monitor);
-    const Size size = state_.page == Page::Detail ? detailSize(Reading(*data_, state_.focus), state_.resource) : kQuickSize;
+    const Size size = state_.page == Page::Detail ? detailSize(Reading(*data_, state_.focus), state_.resource) : state_.page == Page::Settings ? kSettingsSize : kQuickSize;
     const float roomX = static_cast<float>(w.right - w.left), roomY = static_cast<float>(w.bottom - w.top);
     // Passt die Breite oder eine feste Höhe nicht, wird kleiner gezeichnet; die Detail View scrollt sonst.
     const float needY = state_.page == Page::Detail ? 360.f : size.h;
@@ -154,6 +154,7 @@ void Flyout::paint() {
     if (!canvas_.isOpen()) return;
     const Reading r(*data_, state_.focus);
     const bool autostart = state_.page == Page::Settings && autostartEnabled();
+    const TempSetting temperature = state_.page == Page::Settings ? cpuTempSetting() : TempSetting::Off;
     bool ok = false;
     for (int attempt = 0; attempt < 2 && !ok; ++attempt) {
         if (!canvas_.isOpen()) { place(); return; }
@@ -163,7 +164,7 @@ void Flyout::paint() {
             switch (state_.page) {
                 case Page::Quick: p.quick(r); break;
                 case Page::Detail: p.detail(r); break;
-                default: p.settings(settings_, autostart); break;
+                default: p.settings(settings_, autostart, temperature); break;
             }
             if (!canvas_.firstPass()) if (const int k = elements_.find(keyboardId_); k >= 0) p.focusRing(elements_.item[k]);
         });
@@ -256,6 +257,8 @@ void Flyout::invoke(int id) {
     } else if (id == act::kAutostart) {
         host_.autostartToggled();
         paint();
+    } else if (id == act::kCpuTemp) {
+        host_.cpuTempToggled();
     } else if (id == act::kVendor) {
         settings_.vendorAlways = !settings_.vendorAlways;
         changed();

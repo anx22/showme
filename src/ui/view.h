@@ -2,6 +2,7 @@
 // Maus, Tastatur und Bildschirmleser nutzen dieselbe Liste.
 #pragma once
 #include "core/settings.h"
+#include "sensors/cpu_temp.h"
 #include "ui/canvas.h"
 #include "ui/model.h"
 
@@ -15,7 +16,7 @@ inline constexpr int kOpen = 0;          // + Resource
 inline constexpr int kBack = 100, kMinute = 101, kTenMinutes = 102;
 inline constexpr int kDisk = 200, kNet = 240;
 inline constexpr int kAppIcon = 300;     // + 0..3
-inline constexpr int kAutostart = 310, kVendor = 311, kNotify = 312;
+inline constexpr int kAutostart = 310, kVendor = 311, kNotify = 312, kCpuTemp = 313;
 inline constexpr int kExtra = 320;       // + Resource
 inline constexpr int kLanguage = 360;    // + 0..2
 inline constexpr int kStep = 340;        // + 2 * Stepper + (1 = mehr)
@@ -73,11 +74,12 @@ struct Painter {
 
     void quick(const Reading& r);
     void detail(const Reading& r);
-    void settings(const Settings& s, bool autostart);
+    void settings(const Settings& s, bool autostart, TempSetting temperature);
     Element* element(float x, float y, float w, float h, int id, const wchar_t* name);
 };
 
-inline constexpr Size kQuickSize{480, 540};  // auch Einstellungen
+inline constexpr Size kQuickSize{480, 540};
+inline constexpr Size kSettingsSize{480, 576};
 inline constexpr float kDetailFieldTop = 232, kDetailFieldBottom = 312;  // Hauptverlauf, x 20 bis 320
 Size detailSize(const Reading& r, Resource res);
 int hoverColumn(const ViewState& s, const Elements& e);  // Zeiger -> Säule der Quick View

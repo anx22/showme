@@ -24,6 +24,7 @@ void fillScene(ViewData& v, Scene scene) {
     Snapshot& s = v.s;
     wcscpy_s(s.cpu.name, L"Beispiel-CPU"); s.cpu.logical = 12; s.cpu.physical = 6; s.cpu.baseMhz = 3700;
     s.cpu.load = s.cpu.clock = s.cpu.power = Avail::Ok;
+    s.cpu.temperature = scene == Scene::Lost ? Avail::Off : Avail::Ok;
     s.mem = {128, 49.8, 92, 160, Avail::Ok};
     wcscpy_s(s.gpu.name, L"Beispiel-GPU"); s.gpu.vramGb = 16; s.gpu.powerLimitW = 320; s.gpu.tempLimitC = 84; s.gpu.maxClockMhz = 3000;
     s.gpu.pcieGen = s.gpu.pcieGenMax = 4; s.gpu.pcieWidth = 16; s.gpu.pcieTheoretical = 31.5f; s.gpu.pciePeak = 25.8f; s.gpu.computeSeparate = true;
@@ -48,6 +49,7 @@ void fillScene(ViewData& v, Scene scene) {
         auto set = [&](Metric m, float x) { s.at(m) = x; };
         set(Metric::CpuTotal, idle ? 3 + wave : 23 + 2 * wave); set(Metric::CpuMaxCore, idle ? 9.f : 71.f);
         set(Metric::CpuClock, 4400 + 80 * wave); set(Metric::CpuEffective, idle ? 300.f : 1900.f); set(Metric::CpuPower, idle ? 32.f : 71 + 3 * wave); set(Metric::CpuLimit, 100);
+        if (scene != Scene::Lost) set(Metric::CpuTemp, idle ? 41.f : 73.f);
         set(Metric::MemUsed, scene == Scene::Critical ? 97.f : 61.f); set(Metric::MemUsedGb, 78.2f); set(Metric::MemCommit, scene == Scene::Critical ? 99.f : 57.f);
         set(Metric::MemHardFaults, 40 + 30 * wave); set(Metric::MemPageOut, 0);
         if (scene != Scene::Lost || age > 18) {
@@ -163,12 +165,12 @@ int live(const wchar_t* folder, float dpi) {
             state.resource = static_cast<Resource>(std::max(0, page - 2));
             if (page > 1 && (state.resource == Resource::Vram || state.resource == Resource::Pcie)) continue;
             state.page = page == 0 ? Page::Quick : page == 1 ? Page::Settings : Page::Detail;
-            const Size size = page > 1 ? detailSize(r, state.resource) : kQuickSize;
+            const Size size = page > 1 ? detailSize(r, state.resource) : page ? kSettingsSize : kQuickSize;
             if (!canvas.open(static_cast<int>(std::lround(size.w * dpi / 96)), static_cast<int>(std::lround(size.h * dpi / 96)), dpi)) return 1;
             Elements elements;
             if (!canvas.frame(theme.bg, [&] {
                     Painter p{canvas, theme, elements, state};
-                    if (page == 0) p.quick(r); else if (page == 1) p.settings(settings, false); else p.detail(r);
+                    if (page == 0) p.quick(r); else if (page == 1) p.settings(settings, false, cpuTempSetting()); else p.detail(r);
                 })) return 2;
             swprintf_s(path, L"%s\\%s-%s.bmp", folder, page == 0 ? L"quick-view" : page == 1 ? L"settings" : names[page - 2], suffix);
             if (!save(canvas, path)) return 3;
@@ -244,8 +246,8 @@ int wmain(int argc, wchar_t** argv) {
         Settings settings;
         settings.extraIcons = 2;
         Elements elements;
-        if (!canvas.open(static_cast<int>(std::lround(kQuickSize.w * dpi / 96)), static_cast<int>(std::lround(kQuickSize.h * dpi / 96)), dpi)) return 1;
-        canvas.frame(theme.bg, [&] { Painter p{canvas, theme, elements, state}; p.settings(settings, true); });
+        if (!canvas.open(static_cast<int>(std::lround(kSettingsSize.w * dpi / 96)), static_cast<int>(std::lround(kSettingsSize.h * dpi / 96)), dpi)) return 1;
+        canvas.frame(theme.bg, [&] { Painter p{canvas, theme, elements, state}; p.settings(settings, true, light ? TempSetting::NoPawnIo : TempSetting::On); });
         wchar_t path[MAX_PATH];
         swprintf_s(path, L"%s\\einstellungen-%s.bmp", folder, light ? L"hell" : L"dunkel");
         if (!save(canvas, path)) return 3;

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <iterator>
 #include "app/flyout.h"
+#include "sensors/cpu_temp.h"
 #include "sensors/nvidia.h"
 #include "ui/resource.h"
 #include "ui/tray_icon.h"
@@ -17,7 +18,7 @@ namespace showme {
 namespace {
 
 constexpr wchar_t kClass[] = L"ShowMe.Tray";
-constexpr UINT kSampled = WM_APP + 1, kTray = WM_APP + 2, kCommand = WM_APP + 3;
+constexpr UINT kSampled = WM_APP + 1, kTray = WM_APP + 2, kCommand = WM_APP + 3, kTempDone = WM_APP + 4;
 constexpr UINT kMain = 1;  // Tray-Kennung des Hauptsymbols; weitere: 10 + Resource
 enum Menu : UINT { kOpen = 1, kSettings, kAuto, kPause, kQuit };
 
@@ -59,6 +60,14 @@ public:
         updateTray(false);
     }
     void autostartToggled() override { setAutostart(!autostartEnabled()); }
+    // Dienst einrichten oder entfernen. Windows fragt nach Adminrechten; bis zur Antwort wartet ein eigener Faden.
+    void cpuTempToggled() override {
+        const TempSetting now = cpuTempSetting();
+        if (tempBusy_ || (now != TempSetting::On && now != TempSetting::Off)) return;
+        tempOff_ = now == TempSetting::On;
+        const Handle worker(CreateThread(nullptr, 0, changeTemp, this, 0, nullptr));
+        tempBusy_ = static_cast<bool>(worker);
+    }
     RECT anchor() override {
         RECT r{};
         const NOTIFYICONIDENTIFIER id{sizeof(id), window_, kMain, GUID_NULL};
@@ -92,6 +101,17 @@ private:
                 return 0;
             case kTray: tray(LOWORD(b), GET_X_LPARAM(a), GET_Y_LPARAM(a)); return 0;
             case kCommand: command(static_cast<UINT>(a)); return 0;
+            case kTempDone:
+                tempBusy_ = false;
+                flyout_.open(Page::Settings);  // zeigt den neuen Zustand
+                if (a != NO_ERROR && a != ERROR_CANCELLED) {
+                    Text t;
+                    t.add(tempOff_ ? tr(L"Die CPU-Temperatur ließ sich nicht ausschalten.", L"The CPU temperature could not be switched off.")
+                                   : tr(L"Die CPU-Temperatur ließ sich nicht einschalten.", L"The CPU temperature could not be switched on."))
+                        .add(tr(L" Windows meldet Fehler ", L" Windows reports error ")).number(static_cast<double>(a), 0).add(L".");
+                    MessageBoxW(window_, t.c_str(), L"Show Me", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+                }
+                return 0;
             case WM_POWERBROADCAST:
                 if (a == PBT_APMSUSPEND) sampler_.setSuspended(true);
                 else if (a == PBT_APMRESUMEAUTOMATIC || a == PBT_APMRESUMESUSPEND) sampler_.setSuspended(false);
@@ -159,6 +179,32 @@ private:
         PostMessageW(window_, WM_NULL, 0, 0);
         DestroyMenu(m);
         if (id) PostMessageW(window_, kCommand, id, 0);
+    }
+
+    static DWORD WINAPI changeTemp(void* p) {
+        App* const self = static_cast<App*>(p);
+        const HWND window = self->window_;
+        wchar_t exe[MAX_PATH];
+        SHELLEXECUTEINFOW e{sizeof(e)};
+        e.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+        e.lpVerb = L"runas";
+        e.lpFile = exe;
+        e.lpParameters = self->tempOff_ ? kTempRemove : kTempInstall;
+        DWORD result = ERROR_FILENAME_EXCED_RANGE;
+        const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
+        if (n && n < MAX_PATH) {
+            if (ShellExecuteExW(&e) && e.hProcess) {
+                WaitForSingleObject(e.hProcess, INFINITE);
+                GetExitCodeProcess(e.hProcess, &result);
+                CloseHandle(e.hProcess);
+            } else {
+                result = GetLastError();
+            }
+        }
+        if (com) CoUninitialize();
+        PostMessageW(window, kTempDone, result, 0);
+        return 0;
     }
 
     // --- Symbole -------------------------------------------------------------------------------
@@ -297,6 +343,7 @@ private:
     ULONGLONG tipAt_ = 0, toldAt_ = 0, keyAt_ = 0;
     int toldKey_ = -1, trimIn_ = 0;
     int64_t toldSince_ = -1;
+    bool tempBusy_ = false, tempOff_ = false;
 };
 
 } // namespace
@@ -306,6 +353,7 @@ private:
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     using namespace showme;
     if (const int helper = nvidiaHelperMain(__argc, __wargv); helper >= 0) return helper;
+    if (const int service = cpuTempMain(__argc, __wargv, IDR_PAWNIO_MODULE); service >= 0) return service;
     UINT wish = 0;
     bool quit = false;
     for (int i = 1; i < __argc; ++i) {

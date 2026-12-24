@@ -44,7 +44,7 @@ Causes, symptoms and guesses are kept apart. If the evidence isn't sufficient, t
 
 | Resource | Readings |
 |---|---|
-| CPU | Total load, busiest core, clock and effective clock, power draw. No temperature: it can't be read without a kernel driver |
+| CPU | Total load, busiest core, clock and effective clock, power draw. On AMD Ryzen also the temperature, as an [optional extra](#cpu-temperature) |
 | GPU | 3D, compute/CUDA, copy, video encode and decode separately; temperature, power. On NVIDIA cards also clock and active limits |
 | VRAM and PCIe | Memory in use and capacity. On NVIDIA cards also link generation, width and throughput |
 | Memory | In use, available, commit charge and limit, hard page faults |
@@ -72,6 +72,14 @@ A sensor that Windows or the driver doesn't provide is shown as unavailable, nev
 
 In the settings you choose the app icon, extra tray icons, start with Windows, notifications, the language (English or German) and the thresholds for VRAM, commit charge and GPU temperature.
 
+## CPU temperature
+
+Processors only reveal their temperature to a kernel driver. Show Me doesn't ship one, so this reading is off by default. If [PawnIO](https://pawnio.eu) is already installed, for example because of FanControl or LibreHardwareMonitor, you can switch it on in the settings. It works with AMD Ryzen; Intel processors are not supported yet.
+
+- Switching it on asks for administrator rights once and sets up a small Windows service. Show Me itself keeps running without them.
+- The service reads this one value, only while the Show Me window is open, and accepts no commands from other programs.
+- Switching it off asks once more and removes the service and its folder completely. Do this before you delete Show Me.
+
 ## Footprint
 
 These are targets for running in the tray. The measured column is filled from the test report of the release build.
@@ -88,7 +96,7 @@ These are targets for running in the tray. The measured column is filled from th
 - C++23 on Win32, Direct2D and DirectWrite. No Electron, WebView or .NET.
 - One portable EXE, no installer. NVIDIA's NVML library uses about 19 MB on its own, so it runs in a short-lived helper process only while it is needed.
 - No telemetry, no cloud, no account.
-- No kernel driver of its own. Readings that would require one are reported as unavailable.
+- No kernel driver of its own. Readings that would require one are reported as unavailable. The CPU temperature can use a PawnIO driver you already have.
 
 ## Building from source
 
@@ -123,4 +131,4 @@ Reports from other hardware are especially useful. See [CONTRIBUTING.md](CONTRIB
 
 [GPL-3.0](LICENSE). You may use, change and share Show Me. If you distribute a modified version, its source code must be available under the same license.
 
-The program and the project page use the typeface [Archivo](https://github.com/Omnibus-Type/Archivo) under the SIL Open Font License.
+The program and the project page use the typeface [Archivo](https://github.com/Omnibus-Type/Archivo) under the SIL Open Font License. The [PawnIO module](assets/pawnio) for the CPU temperature is by namazso, under the LGPL-2.1-or-later.

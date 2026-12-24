@@ -5,7 +5,7 @@
 
 namespace showme {
 
-void Painter::settings(const Settings& s, bool autostart) {
+void Painter::settings(const Settings& s, bool autostart, TempSetting temperature) {
     auto hot = [&](int id) { return state.hover >= 0 && state.hover < e.count && e.item[state.hover].id == id; };
     element(10, 14, 32, 32, act::kBack, tr(L"Zurück zur Übersicht", L"Back to overview"));
     if (hot(act::kBack)) c.fill(10, 14, 32, 32, t.well);
@@ -23,18 +23,25 @@ void Painter::settings(const Settings& s, bool autostart) {
     }
 
     float y = 212;
-    auto toggle = [&](const wchar_t* name, const wchar_t* hint, int id, bool on) {
-        if (Element* q = element(12, y - 20, 456, 34, id, name)) { q->selected = on; q->value.add(on ? tr(L"ein", L"on") : tr(L"aus", L"off")); }
-        if (hot(id)) c.fill(12, y - 20, 456, 34, t.well);
-        c.text(20, y, name, Style::Body, t.ink);
-        c.text(408, y, hint, Style::Small, t.sec, Align::Right);
-        if (on) c.rect(424, y - 13, 36, 18, t.ink, 9); else c.frameRect(424, y - 13, 36, 18, 1, t.trace2, 9);
-        c.disc(on ? 451.f : 433.f, y - 4, 5.5f, on ? t.bg : t.trace2);
+    auto toggle = [&](const wchar_t* name, const wchar_t* hint, int id, bool on, bool possible = true) {
+        if (Element* q = element(12, y - 20, 456, 34, id, name)) { q->selected = on; q->value.add(!possible ? hint : on ? tr(L"ein", L"on") : tr(L"aus", L"off")); }
+        if (possible && hot(id)) c.fill(12, y - 20, 456, 34, t.well);
+        c.text(20, y, name, Style::Body, possible ? t.ink : t.sec);
+        c.text(possible ? 408.f : 460.f, y, hint, Style::Small, t.sec, Align::Right);
+        if (possible) {
+            if (on) c.rect(424, y - 13, 36, 18, t.ink, 9); else c.frameRect(424, y - 13, 36, 18, 1, t.trace2, 9);
+            c.disc(on ? 451.f : 433.f, y - 4, 5.5f, on ? t.bg : t.trace2);
+        }
         y += 34;
     };
     toggle(tr(L"Mit Windows starten", L"Start with Windows"), L"", act::kAutostart, autostart);
     toggle(tr(L"Kritische Befunde melden", L"Notify about critical findings"), tr(L"einmal je Befund", L"once per finding"), act::kNotify, s.notify);
     toggle(tr(L"NVIDIA-Werte im Hintergrund", L"NVIDIA readings in background"), tr(L"kostet rund 20 MB", L"uses about 20 MB"), act::kVendor, s.vendorAlways);
+    toggle(tr(L"CPU-Temperatur", L"CPU temperature"),
+           temperature == TempSetting::NoPawnIo ? tr(L"PawnIO ist nicht installiert", L"PawnIO is not installed")
+           : temperature == TempSetting::Unsupported ? tr(L"nur mit AMD Ryzen", L"AMD Ryzen only")
+                                                     : tr(L"fragt nach Adminrechten", L"asks for admin rights"),
+           act::kCpuTemp, temperature == TempSetting::On, temperature == TempSetting::On || temperature == TempSetting::Off);
 
     c.text(20, y, tr(L"Weitere Symbole", L"More icons"), Style::Body, t.ink);
     constexpr Resource extra[] = {Resource::Cpu, Resource::Gpu, Resource::Vram, Resource::Ram, Resource::Disk, Resource::Net};
@@ -80,8 +87,8 @@ void Painter::settings(const Settings& s, bool autostart) {
         c.text(x + w / 2, y, languages[i], Style::Small, on ? t.bg : t.ink, Align::Center);
     }
 
-    c.fill(0, 504, kQuickSize.w, kQuickSize.h - 504, t.well);
-    c.text(20, 526, tr(L"Show Me " SHOWME_VERSION L", GPL-3.0. Keine Telemetrie.", L"Show Me " SHOWME_VERSION L", GPL-3.0. No telemetry."), Style::Small, t.sec);
+    c.fill(0, kSettingsSize.h - 36, kSettingsSize.w, 36, t.well);
+    c.text(20, kSettingsSize.h - 14, tr(L"Show Me " SHOWME_VERSION L", GPL-3.0. Keine Telemetrie.", L"Show Me " SHOWME_VERSION L", GPL-3.0. No telemetry."), Style::Small, t.sec);
 }
 
 } // namespace showme

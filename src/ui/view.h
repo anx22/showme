@@ -17,6 +17,7 @@ inline constexpr int kDisk = 200, kNet = 240;
 inline constexpr int kAppIcon = 300;     // + 0..3
 inline constexpr int kAutostart = 310, kVendor = 311, kNotify = 312;
 inline constexpr int kExtra = 320;       // + Resource
+inline constexpr int kLanguage = 360;    // + 0..2
 inline constexpr int kStep = 340;        // + 2 * Stepper + (1 = mehr)
 }
 
@@ -67,7 +68,7 @@ struct Painter {
     void levels(float x, float y, int n, float step, Color color, const float* value);  // fünf Stufen je Punkt
     void noMeasure(float x1, float y, float x2);  // Verbindung, für die es keinen Messwert gibt
     void bar(float x, float y, float w, float h, float percent, Color color);
-    void percentValue(float right, float baseline, float v, bool cause);
+    void percentValue(float right, float baseline, float v, bool cause, bool critical);
     void focusRing(const Element& e);
 
     void quick(const Reading& r);

@@ -1,4 +1,5 @@
 #include "ui/canvas.h"
+#include "core/format.h"
 #include <algorithm>
 #include <cmath>
 #include <cwchar>
@@ -155,7 +156,7 @@ bool Canvas::openText() {
     for (int i = 0; i < kStyles; ++i) {
         const DWRITE_FONT_AXIS_VALUE axes[] = {{DWRITE_FONT_AXIS_TAG_WEIGHT, kStyle[i].weight}, {DWRITE_FONT_AXIS_TAG_WIDTH, kStyle[i].width}};
         Com<IDWriteTextFormat3> made;
-        if (FAILED(dwrite_->CreateTextFormat(family, own ? fonts_.get() : nullptr, axes, 2, kStyle[i].size, L"de-DE", made.put())) ||
+        if (FAILED(dwrite_->CreateTextFormat(family, own ? fonts_.get() : nullptr, axes, 2, kStyle[i].size, tr(L"de-DE", L"en-US"), made.put())) ||
             FAILED(made->QueryInterface(format_[i].put()))) return false;
         format_[i]->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }

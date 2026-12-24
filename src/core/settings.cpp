@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cwchar>
 #include <iterator>
+#include "core/format.h"
 
 namespace showme {
 
@@ -58,6 +59,7 @@ void Settings::load() {
     vendorAlways = GetPrivateProfileIntW(kSection, L"NvidiaImmer", 0, path) != 0;
     notify = GetPrivateProfileIntW(kSection, L"Meldungen", 1, path) != 0;
     extraIcons = GetPrivateProfileIntW(kSection, L"WeitereSymbole", 0, path) & 0x7F;
+    language = std::clamp(static_cast<int>(GetPrivateProfileIntW(kSection, L"Sprache", 0, path)), 0, 2);
     for (const Field& f : kFields) {
         wchar_t text[32];
         if (!GetPrivateProfileStringW(kSection, f.key, L"", text, static_cast<DWORD>(std::size(text)), path)) continue;
@@ -69,7 +71,7 @@ void Settings::load() {
 
 bool Settings::save() const {
     wchar_t text[1024];
-    int n = swprintf_s(text, L"[%s]\r\nAppIcon=%d\r\nNvidiaImmer=%d\r\nMeldungen=%d\r\nWeitereSymbole=%u\r\n", kSection, appIcon, vendorAlways, notify, extraIcons);
+    int n = swprintf_s(text, L"[%s]\r\nAppIcon=%d\r\nNvidiaImmer=%d\r\nMeldungen=%d\r\nWeitereSymbole=%u\r\nSprache=%d\r\n", kSection, appIcon, vendorAlways, notify, extraIcons, language);
     for (const Field& f : kFields) n += swprintf_s(text + n, std::size(text) - static_cast<size_t>(n), L"%s=%g\r\n", f.key, static_cast<double>(limits.*f.value));
     wchar_t path[MAX_PATH];
     for (int place = 0; place < 2; ++place) {
@@ -86,6 +88,10 @@ bool Settings::save() const {
         if (ok) return true;
     }
     return false;
+}
+
+void Settings::applyLanguage() const {
+    english = language == 2 || (language == 0 && PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_GERMAN);
 }
 
 bool autostartEnabled() {

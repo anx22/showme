@@ -12,7 +12,7 @@ constexpr wchar_t kNb[] = L"\u00a0";
 constexpr float kHead = 60, kFoot = 72;
 constexpr int kMaxThreadRows = 16;
 
-Text percentText(float v) { Text t; t.percent(v); return has(v) ? t.add(kNb).add(L"%") : t; }
+Text percentText(float v) { Text t; t.percent(v); return has(v) ? t.add(percentSign()) : t; }
 Text withUnit(double v, int decimals, const wchar_t* unit) { Text t; t.number(v, decimals); return has(static_cast<float>(v)) ? t.add(kNb).add(unit) : t; }
 Text ofLimit(float v, float limit, const wchar_t* unit) {
     Text t;
@@ -44,15 +44,15 @@ Resource pageOf(Resource r) { return r == Resource::Vram || r == Resource::Pcie 
 
 const wchar_t* shortName(Rule r) {
     switch (r) {
-        case Rule::VramFull: return L"VRAM voll";
-        case Rule::GpuThermal: return L"zu heiß";
-        case Rule::GpuHardware: return L"Hardware-Schutz";
-        case Rule::CpuLimited: return L"gebremst";
-        case Rule::MemoryPressure: case Rule::MemoryExhausted: return L"RAM knapp";
-        case Rule::DiskSlow: return L"überlastet";
-        case Rule::CpuSingleCore: return L"ein Kern voll";
-        case Rule::NetErrors: return L"Paketfehler";
-        default: return L"Befund";
+        case Rule::VramFull: return tr(L"VRAM voll", L"VRAM full");
+        case Rule::GpuThermal: return tr(L"zu heiß", L"too hot");
+        case Rule::GpuHardware: return tr(L"Hardware-Schutz", L"protection");
+        case Rule::CpuLimited: return tr(L"gebremst", L"held back");
+        case Rule::MemoryPressure: case Rule::MemoryExhausted: return tr(L"RAM knapp", L"RAM low");
+        case Rule::DiskSlow: return tr(L"überlastet", L"overloaded");
+        case Rule::CpuSingleCore: return tr(L"ein Kern voll", L"one core full");
+        case Rule::NetErrors: return tr(L"Paketfehler", L"Packet errors");
+        default: return tr(L"Befund", L"finding");
     }
 }
 
@@ -71,7 +71,7 @@ struct Sheet {
     void label(float x, float y, const wchar_t* text, Style st, Color col, Align a = Align::Left, float max = 0) { c.text(x, y, text, st, col, a, max); }
 
     // --- Innenschema ---------------------------------------------------------------------------
-    void node(float x, Resource icon, const wchar_t* name, float v, const Text& sub, bool cause, const wchar_t* missing = L"kein Messwert") {
+    void node(float x, Resource icon, const wchar_t* name, float v, const Text& sub, bool cause, const wchar_t* missing = tr(L"kein Messwert", L"no reading")) {
         c.resourceIcon(icon, x, 82, 56, cause ? alarm : dataColor(t, icon), has(v), t);
         nodeText(x, name, v, sub, cause, missing);
     }
@@ -81,7 +81,7 @@ struct Sheet {
     }
     void nodeText(float x, const wchar_t* name, float v, const Text& sub, bool cause, const wchar_t* missing) {
         label(x, 163, name, Style::Name, t.ink, Align::Left, 62);
-        label(x + 106, 164, percentText(v).c_str(), cause ? Style::NodeCause : Style::Node, cause ? t.warnText : has(v) ? t.ink : t.sec, Align::Right);
+        label(x + 106, 164, percentText(v).c_str(), cause ? Style::NodeCause : Style::Node, cause ? (story.severity == Severity::Critical ? t.crit : t.warnText) : has(v) ? t.ink : t.sec, Align::Right);
         label(x, 180, has(v) ? sub.c_str() : missing, Style::Small, t.sec, Align::Left, 124);
     }
     void both(float x, float forward, float back) {
@@ -122,7 +122,7 @@ struct Sheet {
         }
         const wchar_t* start = second == 1 ? L"−60 s" : L"−10 min";
         if (from > 20 + 48) label(20, 327, start, Style::Small, t.sec);
-        if (to < 320 - 26) label(320, 327, L"jetzt", Style::Small, t.sec, Align::Right);
+        if (to < 320 - 26) label(320, 327, tr(L"jetzt", L"now"), Style::Small, t.sec, Align::Right);
     }
     int hovered() const {
         const float x = p.state.mouseX, y = p.state.mouseY - p.dy;
@@ -134,8 +134,8 @@ struct Sheet {
         const int h = hovered();
         Text head, scale;
         head.add(name).add(range().c_str());
-        if (h >= 0) scale.add(L"vor ").add(formatDuration(h * second).c_str()).add(L": ").add(percentText(bin(second, h, at)).c_str());
-        else scale.add(L"100").add(kNb).add(L"%");
+        if (h >= 0) scale.add(formatAgo(h * second).c_str()).add(L": ").add(percentText(bin(second, h, at)).c_str());
+        else scale.add(L"100").add(percentSign());
         title(20, 320, head.c_str(), scale.c_str());
         p.columns(22.5f, 306.5f, 60, 15, 5, 5, 1.9f, color, [&](int k) { return bin(second, k, at); });
         if (h >= 0) c.rect(20 + 5 * static_cast<float>(59 - h), 232, 5, 80, t.ink, 0, 0.07f);
@@ -160,7 +160,7 @@ struct Sheet {
         Text head, scale;
         head.add(name).add(range().c_str());
         auto rate = [&](float v) { return wcscmp(unit, L"net") == 0 ? formatNet(v) : formatRate(v); };
-        if (h >= 0) scale.add(L"vor ").add(formatDuration(h * second).c_str()).add(L": ").add(rate(bin(second, h, up)).c_str()).add(L", ").add(rate(bin(second, h, down)).c_str());
+        if (h >= 0) scale.add(formatAgo(h * second).c_str()).add(L": ").add(rate(bin(second, h, up)).c_str()).add(L", ").add(rate(bin(second, h, down)).c_str());
         else scale.add(L"max. ").add(rate(top).c_str());
         title(20, 320, head.c_str(), scale.c_str());
         mirrored(20, 60, 5, 8, 7, 269.5f, 1.9f, second, top, up, down);
@@ -211,7 +211,7 @@ struct Sheet {
             rest -= gb;
             ++n;
         }
-        share[n].name.add(n ? L"Übrige" : L"Belegt");
+        share[n].name.add(n ? tr(L"Übrige", L"Other") : tr(L"Belegt", L"Used"));
         share[n].gb = has(used) ? rest : kMissing;
         share[n].color = n ? t.trace2 : t.memory;
         allocation(name, total, share, n + 1);
@@ -232,7 +232,7 @@ struct Sheet {
     }
     void unitsHead(const wchar_t* name, const wchar_t* scale = nullptr) {
         label(20, 366, name, Style::BodyBold, t.ink);
-        label(320, 366, scale ? scale : second == 1 ? L"1 Punkt = 2 s" : L"1 Punkt = 20 s", Style::Small, t.sec, Align::Right);
+        label(320, 366, scale ? scale : second == 1 ? tr(L"1 Punkt = 2 s", L"1 dot = 2 s") : tr(L"1 Punkt = 20 s", L"1 dot = 20 s"), Style::Small, t.sec, Align::Right);
     }
     void metricUnit(int row, const wchar_t* name, Metric m) {
         unit(row, name, percentText(r.value(m)), -1, false, [&](int k) { return bin(2 * second, k, [&](int a) { return r.value(m, a); }); });
@@ -242,13 +242,13 @@ struct Sheet {
     template <class A, class B> void processes(int rows, ProcessScanner::By by, const wchar_t* first, const wchar_t* secondName, A&& a, B&& b, double cellTotal) {
         const int k = static_cast<int>(by);
         const int unitGb = cellTotal > 0 ? cellUnit(cellTotal, 16) : 0;
-        label(352, 366, L"Prozesse", Style::BodyBold, t.ink);
+        label(352, 366, tr(L"Prozesse", L"Processes"), Style::BodyBold, t.ink);
         label(530, 366, first, Style::Small, t.sec, Align::Right);
         Text head;
         head.add(secondName);
-        if (unitGb) head.add(L", 1 Zelle = ").number(unitGb, 0).add(kNb).add(L"GB");
+        if (unitGb) head.add(tr(L", 1 Zelle = ", L", 1 cell = ")).number(unitGb, 0).add(kNb).add(L"GB");
         if (unitGb) label(556, 366, head.c_str(), Style::Small, t.sec); else label(740, 366, head.c_str(), Style::Small, t.sec, Align::Right);
-        if (!r.v.topCount[k]) label(374, 392, r.v.rates ? L"Keine nennenswerte Last" : L"Werden ermittelt", Style::Body, t.sec);
+        if (!r.v.topCount[k]) label(374, 392, r.v.rates ? tr(L"Keine nennenswerte Last", L"No notable load") : tr(L"Werden ermittelt", L"Being collected"), Style::Body, t.sec);
         for (int i = 0; i < std::min(rows, r.v.topCount[k]); ++i) {
             const ProcessRow& q = r.v.top[k][i];
             const float y = 392 + 24 * static_cast<float>(i);
@@ -291,10 +291,10 @@ struct Sheet {
 Text because(Avail a) {
     Text t;
     switch (a) {
-        case Avail::NoDriver: return t.add(L"Ohne Kernel-Treiber nicht messbar");
-        case Avail::Pending: case Avail::OnDemand: return t.add(L"Wird geladen");
-        case Avail::Failed: return t.add(L"Kein Messwert");
-        default: return t.add(L"Vom Gerät nicht geliefert");
+        case Avail::NoDriver: return t.add(tr(L"Ohne Kernel-Treiber nicht messbar", L"Needs a kernel driver"));
+        case Avail::Pending: case Avail::OnDemand: return t.add(tr(L"Wird geladen", L"Loading"));
+        case Avail::Failed: return t.add(tr(L"Kein Messwert", L"No reading"));
+        default: return t.add(tr(L"Vom Gerät nicht geliefert", L"Not provided by the device"));
     }
 }
 
@@ -305,13 +305,13 @@ void Sheet::gpu() {
     Text sub;
     const float rx = r.value(Metric::GpuPcieRx), tx = r.value(Metric::GpuPcieTx);
     node(24, Resource::Pcie, L"PCIe", r.load(Resource::Pcie), withUnit(has(rx) && has(tx) ? std::max(rx, tx) : kMissing, 1, L"GB/s"), false,
-         g.vendor == Avail::Unsupported ? L"nur mit NVIDIA-Treiber" : g.vendor == Avail::Pending ? L"wird gemessen" : L"kein Messwert");
-    node(226, Icon::Copy, L"Copy", r.value(Metric::GpuCopy), sub.add(L"Kopiereinheit"), L"kein Messwert");
+         g.vendor == Avail::Unsupported ? tr(L"nur mit NVIDIA-Treiber", L"needs NVIDIA driver") : g.vendor == Avail::Pending ? tr(L"wird gemessen", L"measuring") : tr(L"kein Messwert", L"no reading"));
+    node(226, Icon::Copy, L"Copy", r.value(Metric::GpuCopy), sub.add(tr(L"Kopiereinheit", L"Copy engine")), tr(L"kein Messwert", L"no reading"));
     const float usedGb = r.value(Metric::GpuVramGb);
-    node(428, Resource::Vram, L"VRAM", r.load(Resource::Vram), withUnit(has(usedGb) ? std::max(0.0, g.vramGb - usedGb) : kMissing, 1, L"GB frei"), story.cause == Resource::Vram);
+    node(428, Resource::Vram, L"VRAM", r.load(Resource::Vram), withUnit(has(usedGb) ? std::max(0.0, g.vramGb - usedGb) : kMissing, 1, tr(L"GB frei", L"GB free")), story.cause == Resource::Vram);
     Text last;
     const Finding& f = r.v.d.finding;
-    if (f.rule == Rule::VramFull && f.severity != Severity::None && has(f.before)) last.add(L"vorher ").add(percentText(f.before).c_str());
+    if (f.rule == Rule::VramFull && f.severity != Severity::None && has(f.before)) last.add(tr(L"vorher ", L"was ")).add(percentText(f.before).c_str());
     else last = withUnit(r.value(Metric::GpuClock), 0, L"MHz");
     node(630, Resource::Gpu, unitName, r.value(unit3), has(r.value(Metric::GpuClock)) || last.size() > 1 ? last : Text{}, story.cause == Resource::Gpu);
     both(88, r.pcieToCard(0), r.pcieBack(0));
@@ -320,11 +320,11 @@ void Sheet::gpu() {
     p.link(toUnit, 2, has(r.value(Metric::GpuMemCtl)) ? r.value(Metric::GpuMemCtl) : r.value(unit3));
 
     mainField(unitName, t.compute, [&](int a) { return r.value(unit3, a); });
-    byProcess(L"VRAM-Belegung", g.vramGb, usedGb, ProcessScanner::By::Vram, [](const ProcessRow& q) { return static_cast<double>(q.vramGb); });
+    byProcess(tr(L"VRAM-Belegung", L"VRAM usage"), g.vramGb, usedGb, ProcessScanner::By::Vram, [](const ProcessRow& q) { return static_cast<double>(q.vramGb); });
     if (g.vendor == Avail::Unsupported) {
         title(552, 740, L"PCIe", L"");
-        label(552, 246, L"Durchsatz nur mit NVIDIA-", Style::Small, t.sec);
-        label(552, 262, L"Treiber messbar", Style::Small, t.sec);
+        label(552, 246, tr(L"Durchsatz nur mit NVIDIA-", L"Throughput can only be read"), Style::Small, t.sec);
+        label(552, 262, tr(L"Treiber messbar", L"with the NVIDIA driver"), Style::Small, t.sec);
     } else {
         Text peak;
         if (has(g.pciePeak)) peak.add(L"max. ").add(withUnit(g.pciePeak, 1, L"GB/s").c_str());
@@ -335,14 +335,14 @@ void Sheet::gpu() {
             const float y = 284.1f - 50.1f * g.pciePeak / g.pcieTheoretical;
             c.line(552, y, 740, y, 1, t.sec);
         }
-        label(552, 327, L"oben zur Karte, unten zurück", Style::Small, t.sec);
+        label(552, 327, tr(L"oben zur Karte, unten zurück", L"top to the card, bottom back"), Style::Small, t.sec);
     }
 
-    unitsHead(L"Einheiten");
+    unitsHead(tr(L"Einheiten", L"Engines"));
     if (g.computeSeparate || g.engines != Avail::Ok) metricUnit(0, L"Compute", Metric::GpuCompute);
     else {
         label(20, 386, L"Compute", Style::Small, t.sec);
-        label(320, 386, L"vom Treiber unter 3D geführt", Style::Small, t.sec, Align::Right);
+        label(320, 386, tr(L"vom Treiber unter 3D geführt", L"driver counts it as 3D"), Style::Small, t.sec, Align::Right);
     }
     metricUnit(1, L"3D", Metric::Gpu3D);
     metricUnit(2, L"Copy", Metric::GpuCopy);
@@ -354,8 +354,8 @@ void Sheet::gpu() {
     processes(rows, story.cause == Resource::Vram ? ProcessScanner::By::Vram : ProcessScanner::By::Gpu, L"GPU", L"VRAM", [](const ProcessRow& q) { return percentText(q.gpu); },
               [](const ProcessRow& q) { return formatGb(q.vramGb); }, g.vramGb);
     const float w = r.value(Metric::GpuPower), temp = r.value(Metric::GpuTemp);
-    limit(rows, 0, Icon::Power, L"Leistung", has(w) ? ofLimit(w, g.powerLimitW, L"W") : because(g.vendor), has(w) && g.powerLimitW > 0 ? 100 * w / g.powerLimitW : kMissing, !has(w));
-    limit(rows, 1, Icon::Temp, L"Temperatur", has(temp) ? ofLimit(temp, g.tempLimitC, L"°C") : because(g.vendor), has(temp) && g.tempLimitC > 0 ? 100 * temp / g.tempLimitC : kMissing, !has(temp));
+    limit(rows, 0, Icon::Power, tr(L"Leistung", L"Power"), has(w) ? ofLimit(w, g.powerLimitW, L"W") : because(g.vendor), has(w) && g.powerLimitW > 0 ? 100 * w / g.powerLimitW : kMissing, !has(w));
+    limit(rows, 1, Icon::Temp, tr(L"Temperatur", L"Temperature"), has(temp) ? ofLimit(temp, g.tempLimitC, L"°C") : because(g.vendor), has(temp) && g.tempLimitC > 0 ? 100 * temp / g.tempLimitC : kMissing, !has(temp));
 }
 
 void Sheet::cpu() {
@@ -363,24 +363,24 @@ void Sheet::cpu() {
     int best = 0;
     for (int i = 1; i < q.logical; ++i) if (q.core[i] > q.core[best]) best = i;
     Text ramSub, coreSub;
-    ramSub.add(formatGb(s.mem.availableGb).c_str()).add(L" frei");
+    ramSub.add(formatGb(s.mem.availableGb).c_str()).add(tr(L" frei", L" free"));
     node(24, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub, story.cause == Resource::Ram);
-    node(327, Resource::Cpu, L"Kern", r.value(Metric::CpuMaxCore), coreSub.add(L"höchster, Thread ").number(best, 0), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuSingleCore);
-    node(630, Resource::Cpu, L"Gesamt", r.value(Metric::CpuTotal), withUnit(q.logical, 0, L"Threads"), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuLimited);
+    node(327, Resource::Cpu, tr(L"Kern", L"Core"), r.value(Metric::CpuMaxCore), coreSub.add(tr(L"höchster, Thread ", L"highest, thread ")).number(best, 0), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuSingleCore);
+    node(630, Resource::Cpu, tr(L"Gesamt", L"Total"), r.value(Metric::CpuTotal), withUnit(q.logical, 0, L"Threads"), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuLimited);
     p.noMeasure(92, 110, 317);
     p.noMeasure(395, 110, 620);
 
-    mainField(L"Gesamtlast", t.compute, [&](int a) { return r.value(Metric::CpuTotal, a); });
-    smallField(352, 520, 30, L"Stärkster Kern", percentText(100), second == 1 ? L"letzte 60 s" : L"letzte 10 min", t.compute, 100, [&](int a) { return r.value(Metric::CpuMaxCore, a); });
+    mainField(tr(L"Gesamtlast", L"Total load"), t.compute, [&](int a) { return r.value(Metric::CpuTotal, a); });
+    smallField(352, 520, 30, tr(L"Stärkster Kern", L"Busiest core"), percentText(100), second == 1 ? tr(L"letzte 60 s", L"last 60 s") : tr(L"letzte 10 min", L"last 10 min"), t.compute, 100, [&](int a) { return r.value(Metric::CpuMaxCore, a); });
     auto effective = [&](int a) { return r.value(Metric::CpuEffective, a); };
     const float top = std::max(static_cast<float>(q.baseMhz), has(highest(effective)) ? highest(effective) : 0);
     Text scale, foot;
     scale.add(L"max. ").add(withUnit(top, 0, L"MHz").c_str());
-    foot.add(withUnit(r.value(Metric::CpuEffective), 0, L"MHz").c_str()).add(L", aktiv ").add(withUnit(r.value(Metric::CpuClock), 0, L"MHz").c_str());
-    if (q.clock == Avail::Ok || q.clock == Avail::Pending) smallField(552, 740, 30, L"Effektiver Takt", scale, foot.c_str(), t.compute, top, effective);
-    else { title(552, 740, L"Effektiver Takt", L""); label(552, 246, because(q.clock).c_str(), Style::Small, t.sec); }
+    foot.add(withUnit(r.value(Metric::CpuEffective), 0, L"MHz").c_str()).add(tr(L", aktiv ", L", active ")).add(withUnit(r.value(Metric::CpuClock), 0, L"MHz").c_str());
+    if (q.clock == Avail::Ok || q.clock == Avail::Pending) smallField(552, 740, 30, tr(L"Effektiver Takt", L"Effective clock"), scale, foot.c_str(), t.compute, top, effective);
+    else { title(552, 740, tr(L"Effektiver Takt", L"Effective clock"), L""); label(552, 246, because(q.clock).c_str(), Style::Small, t.sec); }
 
-    unitsHead(L"Threads", second == 1 ? nullptr : L"letzte 60 s, 1 Punkt = 2 s");
+    unitsHead(L"Threads", second == 1 ? nullptr : tr(L"letzte 60 s, 1 Punkt = 2 s", L"last 60 s, 1 dot = 2 s"));
     const int rows = threadRows(s);
     for (int i = 0; i < rows; ++i) {
         const int from = i * q.logical / rows, to = std::max(from + 1, (i + 1) * q.logical / rows);
@@ -394,39 +394,39 @@ void Sheet::cpu() {
     const int n = processRows(r, res);
     processes(n, ProcessScanner::By::Cpu, L"CPU", L"RAM", [](const ProcessRow& x) { return percentText(x.cpu); }, [](const ProcessRow& x) { return formatGb(x.memGb); }, 0);
     const float w = r.value(Metric::CpuPower), lim = r.value(Metric::CpuLimit);
-    limit(n, 0, Icon::Power, L"Leistung", has(w) ? withUnit(w, 0, L"W") : because(q.power), kMissing, !has(w));
-    limit(n, 1, Icon::Temp, L"Temperatur", because(q.temperature), kMissing, true);
+    limit(n, 0, Icon::Power, tr(L"Leistung", L"Power"), has(w) ? withUnit(w, 0, L"W") : because(q.power), kMissing, !has(w));
+    limit(n, 1, Icon::Temp, tr(L"Temperatur", L"Temperature"), because(q.temperature), kMissing, true);
     Text throttle;
-    if (!has(lim)) throttle = because(q.clock); else if (lim >= 99.5f) throttle.add(L"keine"); else throttle.add(L"auf ").add(percentText(lim).c_str()).add(L" begrenzt");
-    limit(n, 2, Icon::Clock, L"Drosselung", throttle, kMissing, !has(lim));
+    if (!has(lim)) throttle = because(q.clock); else if (lim >= 99.5f) throttle.add(tr(L"keine", L"none")); else throttle.add(tr(L"auf ", L"limited to ")).add(percentText(lim).c_str()).add(tr(L" begrenzt", L""));
+    limit(n, 2, Icon::Clock, tr(L"Drosselung", L"Throttling"), throttle, kMissing, !has(lim));
 }
 
 void Sheet::ram() {
     const MemInfo& m = s.mem;
     const float in = r.value(Metric::MemHardFaults), out = r.value(Metric::MemPageOut);
     Text page, freeText;
-    page.add(L"lädt ").number(in, 0).add(L" Seiten/s");
+    page.add(tr(L"lädt ", L"reads ")).number(in, 0).add(tr(L" Seiten/s", L" pages/s"));
     int system = -1;
     for (int d = 0; d < s.diskCount && system < 0; ++d) if (wcsstr(s.disk[d].letters, L"C:")) system = d;
     node(24, Resource::Disk, L"Paging", system < 0 ? r.load(Resource::Disk) : r.v.h.at(idx(system, DiskMetric::Active), 0), page, false);
-    node(327, Resource::Ram, L"RAM", r.load(Resource::Ram), freeText.add(formatGb(m.availableGb).c_str()).add(L" frei"), story.cause == Resource::Ram);
+    node(327, Resource::Ram, L"RAM", r.load(Resource::Ram), freeText.add(formatGb(m.availableGb).c_str()).add(tr(L" frei", L" free")), story.cause == Resource::Ram);
     Text cores;
-    node(630, Resource::Cpu, L"CPU", r.value(Metric::CpuTotal), cores.add(L"Kern max. ").add(percentText(r.value(Metric::CpuMaxCore)).c_str()), story.cause == Resource::Cpu);
+    node(630, Resource::Cpu, L"CPU", r.value(Metric::CpuTotal), cores.add(tr(L"Kern max. ", L"Core max. ")).add(percentText(r.value(Metric::CpuMaxCore)).c_str()), story.cause == Resource::Cpu);
     const Point toRam[] = {{88, 105}, {317, 105}}, toDisk[] = {{317, 115}, {88, 115}};
     p.link(toRam, 2, in);
     p.link(toDisk, 2, out);
     p.noMeasure(395, 110, 620);
 
     mainField(L"Commit", t.memory, [&](int a) { return r.value(Metric::MemCommit, a); });
-    byProcess(L"RAM-Belegung", m.totalGb, r.value(Metric::MemUsedGb), ProcessScanner::By::Memory, [](const ProcessRow& q) { return static_cast<double>(q.memGb); });
+    byProcess(tr(L"RAM-Belegung", L"RAM usage"), m.totalGb, r.value(Metric::MemUsedGb), ProcessScanner::By::Memory, [](const ProcessRow& q) { return static_cast<double>(q.memGb); });
     auto faults = [&](int a) { return r.value(Metric::MemHardFaults, a); };
     const float top = highest(faults);
     Text scale;
     scale.add(L"max. ").number(top, 0).add(L"/s");
-    smallField(552, 740, 30, L"Hard Faults", scale, L"Seiten je Sekunde vom Laufwerk", t.io, top, faults);
+    smallField(552, 740, 30, L"Hard Faults", scale, tr(L"Seiten je Sekunde vom Laufwerk", L"pages per second from the drive"), t.io, top, faults);
 
-    unitsHead(L"Verlauf");
-    metricUnit(0, L"Belegt", Metric::MemUsed);
+    unitsHead(tr(L"Verlauf", L"History"));
+    metricUnit(0, tr(L"Belegt", L"Used"), Metric::MemUsed);
     metricUnit(1, L"Commit", Metric::MemCommit);
     auto rate = [&](int row, const wchar_t* name, Metric x) {
         const float most = highest([&](int a) { return r.value(x, a); });
@@ -434,85 +434,85 @@ void Sheet::ram() {
         now.number(r.value(x), 0).add(L"/s");
         unit(row, name, now, -1, false, [&](int k) { const float v = bin(2 * second, k, [&](int a) { return r.value(x, a); }); return !has(v) ? kMissing : most > 0 ? 100 * v / most : 0; });
     };
-    rate(2, L"Nachgeladen", Metric::MemHardFaults);
-    rate(3, L"Ausgelagert", Metric::MemPageOut);
+    rate(2, tr(L"Nachgeladen", L"Paged in"), Metric::MemHardFaults);
+    rate(3, tr(L"Ausgelagert", L"Paged out"), Metric::MemPageOut);
 
     const int n = processRows(r, res);
     processes(n, ProcessScanner::By::Memory, L"CPU", L"RAM", [](const ProcessRow& x) { return percentText(x.cpu); }, [](const ProcessRow& x) { return formatGb(x.memGb); }, m.totalGb);
     Text commit;
-    commit.number(m.commitGb, 1).add(kNb).add(L"/").add(kNb).add(formatGb(m.commitLimitGb).c_str());
-    limit(n, 0, Icon::Ram, L"Verfügbar", formatGb(m.availableGb), kMissing);
-    limit(n, 1, Icon::Controller, L"Commit-Limit", commit, r.value(Metric::MemCommit));
+    commit = ofLimit(static_cast<float>(m.commitGb), static_cast<float>(m.commitLimitGb), L"GB");
+    limit(n, 0, Icon::Ram, tr(L"Verfügbar", L"Available"), formatGb(m.availableGb), kMissing);
+    limit(n, 1, Icon::Controller, tr(L"Commit-Limit", L"Commit limit"), commit, r.value(Metric::MemCommit));
 }
 
 void Sheet::disk() {
     const DiskInfo* d = r.diskInfo();
-    if (!d) { label(20, 226, L"Kein Laufwerk gefunden", Style::BodyBold, t.ink); return; }
+    if (!d) { label(20, 226, tr(L"Kein Laufwerk gefunden", L"No drive found"), Style::BodyBold, t.ink); return; }
     Text name, ramSub;
     name.add(diskLabel(*d).c_str());
     const float read = r.disk(DiskMetric::Read), write = r.disk(DiskMetric::Write);
     node(24, Resource::Disk, name.c_str(), r.disk(DiskMetric::Active), formatRate(read + write), story.cause == Resource::Disk);
-    node(226, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub.add(formatGb(s.mem.availableGb).c_str()).add(L" frei"), story.cause == Resource::Ram);
+    node(226, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub.add(formatGb(s.mem.availableGb).c_str()).add(tr(L" frei", L" free")), story.cause == Resource::Ram);
     both(88, r.diskRead(0), r.diskWrite(0));
     Text link, peak, health;
-    if (has(d->theoreticalMBs)) link.add(formatRate(d->theoreticalMBs).c_str()); else link.add(L"nicht gemeldet");
-    fact(0, L"Verbindung, theoretisch", link);
-    fact(1, L"Höchster Durchsatz bisher", peak.add(formatRate(d->peakReadMBs).c_str()).add(L" / ").add(formatRate(d->peakWriteMBs).c_str()));
-    if (has(d->wearPercent)) health.add(L"Verschleiß ").add(percentText(d->wearPercent).c_str()).add(L", Reserve ").add(percentText(d->sparePercent).c_str()); else health.add(L"vom Laufwerk nicht geliefert");
-    fact(2, L"Zustand", health);
+    if (has(d->theoreticalMBs)) link.add(formatRate(d->theoreticalMBs).c_str()); else link.add(tr(L"nicht gemeldet", L"not reported"));
+    fact(0, tr(L"Verbindung, theoretisch", L"Link, theoretical"), link);
+    fact(1, tr(L"Höchster Durchsatz bisher", L"Highest throughput so far"), peak.add(formatRate(d->peakReadMBs).c_str()).add(L" / ").add(formatRate(d->peakWriteMBs).c_str()));
+    if (has(d->wearPercent)) health.add(tr(L"Verschleiß ", L"Wear ")).add(percentText(d->wearPercent).c_str()).add(tr(L", Reserve ", L", spare ")).add(percentText(d->sparePercent).c_str()); else health.add(tr(L"vom Laufwerk nicht geliefert", L"not provided by the drive"));
+    fact(2, tr(L"Zustand", L"Health"), health);
 
-    mainMirrored(L"Lesen und Schreiben", L"disk", [&](int a) { return r.disk(DiskMetric::Read, a); }, [&](int a) { return r.disk(DiskMetric::Write, a); });
+    mainMirrored(tr(L"Lesen und Schreiben", L"Read and write"), L"disk", [&](int a) { return r.disk(DiskMetric::Read, a); }, [&](int a) { return r.disk(DiskMetric::Write, a); });
     const bool space = has(static_cast<float>(d->freeGb)) && d->sizeGb > 0;
     Share share[2]{};
-    share[0].name.add(L"Belegt"); share[0].gb = space ? d->sizeGb - d->freeGb : kMissing; share[0].color = t.io;
-    allocation(L"Speicherplatz", d->sizeGb, share, 1);
-    label(367, 310, L"Frei", Style::Small, t.ink);
+    share[0].name.add(tr(L"Belegt", L"Used")); share[0].gb = space ? d->sizeGb - d->freeGb : kMissing; share[0].color = t.io;
+    allocation(tr(L"Speicherplatz", L"Space"), d->sizeGb, share, 1);
+    label(367, 310, tr(L"Frei", L"Free"), Style::Small, t.ink);
     label(520, 310, formatGb(space ? d->freeGb : kMissing).c_str(), Style::Small, t.ink, Align::Right);
     c.dot(356, 306, 1.2f, t.ghostDot);
     auto latency = [&](int a) { return r.disk(DiskMetric::Latency, a); };
     const float top = highest(latency);
     Text scale, foot;
     scale.add(L"max. ").add(withUnit(top, 1, L"ms").c_str());
-    foot.add(L"Dauer je Zugriff, jetzt ").add(withUnit(latency(0), 1, L"ms").c_str());
-    smallField(552, 740, 30, L"Latenz", scale, foot.c_str(), t.io, top, latency);
+    foot.add(tr(L"Dauer je Zugriff, jetzt ", L"Time per access, now ")).add(withUnit(latency(0), 1, L"ms").c_str());
+    smallField(552, 740, 30, tr(L"Latenz", L"Latency"), scale, foot.c_str(), t.io, top, latency);
 
-    unitsHead(L"Laufwerke, aktive Zeit");
+    unitsHead(tr(L"Laufwerke, aktive Zeit", L"Drives, active time"));
     for (int i = 0; i < s.diskCount; ++i) {
         const Text id = diskLabel(s.disk[i]);
         unit(i, id.c_str(), percentText(r.v.h.at(idx(i, DiskMetric::Active), 0)), act::kDisk + i, i == r.f.disk, [&](int k) { return bin(2 * second, k, [&](int a) { return r.v.h.at(idx(i, DiskMetric::Active), a); }); });
     }
     const int n = processRows(r, res);
-    processes(n, ProcessScanner::By::Io, L"Lesen", L"Schreiben", [](const ProcessRow& x) { return formatRate(x.ioRead); }, [](const ProcessRow& x) { return formatRate(x.ioWrite); }, 0);
+    processes(n, ProcessScanner::By::Io, tr(L"Lesen", L"Read"), tr(L"Schreiben", L"Write"), [](const ProcessRow& x) { return formatRate(x.ioRead); }, [](const ProcessRow& x) { return formatRate(x.ioWrite); }, 0);
     Text queue;
-    queue.number(r.disk(DiskMetric::Queue), 1).add(L" bei ").number(r.disk(DiskMetric::Iops), 0).add(L" IOPS");
-    limit(n, 0, Icon::Disk, L"Warteschlange", queue, kMissing);
+    queue.number(r.disk(DiskMetric::Queue), 1).add(tr(L" bei ", L" at ")).number(r.disk(DiskMetric::Iops), 0).add(L" IOPS");
+    limit(n, 0, Icon::Disk, tr(L"Warteschlange", L"Queue"), queue, kMissing);
     const float hot = has(d->tempCritC) ? d->tempCritC : d->tempWarnC;
-    limit(n, 1, Icon::Temp, L"Temperatur", has(d->tempC) ? ofLimit(d->tempC, hot, L"°C") : because(d->health), has(d->tempC) && has(hot) ? 100 * d->tempC / hot : kMissing, !has(d->tempC));
+    limit(n, 1, Icon::Temp, tr(L"Temperatur", L"Temperature"), has(d->tempC) ? ofLimit(d->tempC, hot, L"°C") : because(d->health), has(d->tempC) && has(hot) ? 100 * d->tempC / hot : kMissing, !has(d->tempC));
     const float now = std::max(read, write), best = std::max(has(d->peakReadMBs) ? d->peakReadMBs : 0, has(d->peakWriteMBs) ? d->peakWriteMBs : 0);
-    limit(n, 2, Icon::Clock, L"Vom Höchstwert", percentText(best > 0 ? 100 * now / best : kMissing), has(now) && best > 0 ? 100 * now / best : kMissing);
+    limit(n, 2, Icon::Clock, tr(L"Vom Höchstwert", L"Share of peak"), percentText(best > 0 ? 100 * now / best : kMissing), has(now) && best > 0 ? 100 * now / best : kMissing);
 }
 
 void Sheet::net() {
     const NetInfo* q = r.netInfo();
-    if (!q) { label(20, 226, L"Kein Netzwerkadapter verbunden", Style::BodyBold, t.ink); return; }
+    if (!q) { label(20, 226, tr(L"Kein Netzwerkadapter verbunden", L"No network adapter connected"), Style::BodyBold, t.ink); return; }
     const float down = r.net(NetMetric::Down), up = r.net(NetMetric::Up), errors = r.net(NetMetric::Errors);
     Text ramSub, link, own, peak;
-    node(24, Resource::Net, L"Netz", r.load(Resource::Net), formatNet(has(down) && has(up) ? std::max(down, up) : kMissing), story.cause == Resource::Net);
-    node(226, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub.add(formatGb(s.mem.availableGb).c_str()).add(L" frei"), story.cause == Resource::Ram);
+    node(24, Resource::Net, tr(L"Netz", L"Network"), r.load(Resource::Net), formatNet(has(down) && has(up) ? std::max(down, up) : kMissing), story.cause == Resource::Net);
+    node(226, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub.add(formatGb(s.mem.availableGb).c_str()).add(tr(L" frei", L" free")), story.cause == Resource::Ram);
     both(88, r.netDown(0), r.netUp(0));
     link.add(formatNet(q->linkDown).c_str());
-    fact(0, L"Verbindung, ausgehandelt", link);
-    fact(1, L"Höchster Durchsatz bisher", peak.add(formatNet(q->peakDown).c_str()).add(L" / ").add(formatNet(q->peakUp).c_str()));
+    fact(0, tr(L"Verbindung, ausgehandelt", L"Link, negotiated"), link);
+    fact(1, tr(L"Höchster Durchsatz bisher", L"Highest throughput so far"), peak.add(formatNet(q->peakDown).c_str()).add(L" / ").add(formatNet(q->peakUp).c_str()));
     const Thresholds& set = r.v.limits;
-    if (set.internetDownMbit > 0 || set.internetUpMbit > 0) own.add(formatNet(set.internetDownMbit).c_str()).add(L" / ").add(formatNet(set.internetUpMbit).c_str()); else own.add(L"nicht eingestellt");
-    fact(2, L"Internetbandbreite", own);
+    if (set.internetDownMbit > 0 || set.internetUpMbit > 0) own.add(formatNet(set.internetDownMbit).c_str()).add(L" / ").add(formatNet(set.internetUpMbit).c_str()); else own.add(tr(L"nicht eingestellt", L"not set"));
+    fact(2, tr(L"Internetbandbreite", L"Internet bandwidth"), own);
 
-    mainMirrored(L"Laden und Senden", L"net", [&](int a) { return r.net(NetMetric::Down, a); }, [&](int a) { return r.net(NetMetric::Up, a); });
+    mainMirrored(tr(L"Laden und Senden", L"Download and upload"), L"net", [&](int a) { return r.net(NetMetric::Down, a); }, [&](int a) { return r.net(NetMetric::Up, a); });
     auto bad = [&](int a) { return r.net(NetMetric::Errors, a); };
     const float top = highest(bad);
     Text scale;
-    if (top > 0) scale.add(L"max. ").number(top, 0).add(L"/s"); else scale.add(has(top) ? L"keine" : L"–");
-    smallField(352, 740, 60, L"Fehler und verworfene Pakete", scale, L"je Sekunde, Fehler und Verwerfungen zusammen", t.io, top, bad);
+    if (top > 0) scale.add(L"max. ").number(top, 0).add(L"/s"); else scale.add(has(top) ? tr(L"keine", L"none") : L"–");
+    smallField(352, 740, 60, tr(L"Fehler und verworfene Pakete", L"Errors and dropped packets"), scale, tr(L"je Sekunde, Fehler und Verwerfungen zusammen", L"per second, errors and drops combined"), t.io, top, bad);
 
     unitsHead(L"Adapter");
     for (int i = 0; i < s.netCount; ++i) {
@@ -524,16 +524,16 @@ void Sheet::net() {
         };
         unit(i, a.name, percentText(load(0)), act::kNet + i, i == r.f.net, [&](int k) { return bin(2 * second, k, load); });
     }
-    label(352, 366, L"Prozesse", Style::BodyBold, t.ink);
-    label(352, 392, L"Windows gibt den Netzverkehr je Prozess nur mit Administrator-", Style::Small, t.sec);
-    label(352, 408, L"rechten heraus. Show Me läuft ohne.", Style::Small, t.sec);
+    label(352, 366, tr(L"Prozesse", L"Processes"), Style::BodyBold, t.ink);
+    label(352, 392, tr(L"Windows gibt den Netzverkehr je Prozess nur mit Administrator-", L"Windows shares network traffic per process only with admin"), Style::Small, t.sec);
+    label(352, 408, tr(L"rechten heraus. Show Me läuft ohne.", L"rights. Show Me runs without them."), Style::Small, t.sec);
     const int n = processRows(r, res);
-    limit(n, 0, Icon::Net, L"Laden", percentText(r.netDown(0)), r.netDown(0));
-    limit(n, 1, Icon::Net, L"Senden", percentText(r.netUp(0)), r.netUp(0));
+    limit(n, 0, Icon::Net, tr(L"Laden", L"Download"), percentText(r.netDown(0)), r.netDown(0));
+    limit(n, 1, Icon::Net, tr(L"Senden", L"Upload"), percentText(r.netUp(0)), r.netUp(0));
     Text e;
     e.number(errors, 0);
-    if (has(errors)) e.add(L" je Sekunde");
-    limit(n, 2, Icon::Warn, L"Paketfehler", e, kMissing);
+    if (has(errors)) e.add(tr(L" je Sekunde", L" per second"));
+    limit(n, 2, Icon::Warn, tr(L"Paketfehler", L"Packet errors"), e, kMissing);
 }
 
 } // namespace
@@ -552,7 +552,7 @@ void Painter::detail(const Reading& r) {
     state.scroll = std::clamp(state.scroll, 0.f, std::max(0.f, size.h - height));
 
     // Kopf
-    if (Element* e2 = element(10, 14, 32, 32, act::kBack, L"Zurück zur Übersicht")) (void)e2;
+    if (Element* e2 = element(10, 14, 32, 32, act::kBack, tr(L"Zurück zur Übersicht", L"Back to overview"))) (void)e2;
     if (state.hover >= 0 && state.hover < e.count && e.item[state.hover].id == act::kBack) c.fill(10, 14, 32, 32, t.well);
     c.icon(Icon::Back, 16, 20, 20, 1.25f, t.ink);
     c.resourceIcon(res, 46, 14, 32, dataColor(t, res), true, t);
@@ -561,7 +561,7 @@ void Painter::detail(const Reading& r) {
     switch (res) {
         case Resource::Gpu: device.add(r.v.s.gpu.name); break;
         case Resource::Cpu: device.add(r.v.s.cpu.name); break;
-        case Resource::Ram: device.add(formatGb(r.v.s.mem.totalGb).c_str()).add(L" nutzbar"); break;
+        case Resource::Ram: device.add(formatGb(r.v.s.mem.totalGb).c_str()).add(tr(L" nutzbar", L" usable")); break;
         case Resource::Disk: if (const DiskInfo* d = r.diskInfo()) { title.add(L" ").add(diskLabel(*d).c_str()); device.add(d->name); } break;
         default: if (const NetInfo* n = r.netInfo()) { title.add(L", ").add(n->name); device.add(n->device); } break;
     }

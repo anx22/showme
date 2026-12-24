@@ -1,12 +1,16 @@
-// Zeichnet die Fenster ohne Oberfläche in BMP-Dateien, mit erfundenen Beispielwerten.
-// Dient dem Abgleich mit dem Entwurf bei allen Skalierungen; die Werte stammen nie aus einer Messung.
-//   showme_preview <Ordner> [Prozent] [Namensteil]
+// Zeichnet die Fenster ohne Oberfläche in BMP-Dateien.
+//   showme_preview <Ordner> [Prozent] [Namensteil]   erfundene Beispielwerte, zum Abgleich mit dem Entwurf
+//   showme_preview --en ...                          dasselbe mit englischer Oberfläche
+//   showme_preview --texts                           prüft, ob alle Befundtexte in ihre Zeilen passen
+//   showme_preview --live <Ordner> [Prozent]         misst 65 Sekunden auf diesem Rechner und zeichnet diese Werte in beiden Sprachen
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
 #include <memory>
+#include "sensors/nvidia.h"
+#include "sensors/sampler.h"
 #include "ui/tray_icon.h"
 #include "ui/view.h"
 
@@ -98,9 +102,104 @@ bool save(const Canvas& c, const wchar_t* path) {
 
 double ms() { LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f); return static_cast<double>(t.QuadPart) * 1000 / static_cast<double>(f.QuadPart); }
 
+// Passt jeder Befundtext in beiden Sprachen in seine Zeile? Meldet alles, was gekürzt würde.
+int texts() {
+    static Canvas canvas;
+    if (!canvas.open(960, 1080, 192)) return 1;
+    int cut = 0, seen = 0;
+    float widest = 0;
+    canvas.frame(kDark.bg, [&] {
+        auto fits = [&](const Text& x, Style style, float room, int rule) {
+            ++seen;
+            const float w = canvas.textWidth(x.c_str(), style);
+            widest = std::max(widest, w / room);
+            if (w > room) { ++cut; printf("%s Regel %d, %.0f statt %.0f: %ls\n", english ? "en" : "de", rule, w, room, x.c_str()); }
+        };
+        for (int variant = 0; variant < 2 * 11 * 4; ++variant) {
+            english = variant % 2;
+            const int rule = variant / 2 % 11, kind = variant / 22;
+            const auto data = std::make_unique<ViewData>();
+            fillScene(*data, Scene::Full);
+            data->d.finding = {.rule = static_cast<Rule>(rule), .severity = Severity::Critical, .evidence = kind & 1 ? Evidence::Suspected : Evidence::Confirmed, .since = 480, .device = rule == 10 ? 0 : 2,
+                               .value = 98, .ramFull = kind > 1, .before = 2700, .after = 1980};
+            const Story story = describe(Reading(*data, {}));
+            fits(story.title, Style::Title, 440 - 12 - canvas.textWidth(tr(L"1 Punkt = 2 s", L"1 dot = 2 s"), Style::Small), rule);
+            for (const Story::Line& l : story.line) fits(l.text, Style::Body, 412, rule);
+            fits(story.sentence, Style::Body, 686, rule);
+        }
+    });
+    printf("%d Texte, %d zu lang, der längste füllt %.0f %% seiner Zeile\n", seen, cut, widest * 100);
+    return cut != 0;
+}
+
+// Echte Messwerte, gezeichnet vom selben Code wie im Fenster: jede Seite hell und dunkel aus demselben Moment.
+int live(const wchar_t* folder, float dpi) {
+    static Canvas canvas;
+    Settings settings;
+    const auto sampler = std::make_unique<Sampler>(settings.limits);
+    sampler->setVisible(true);
+    if (!sampler->start(nullptr, 0)) return 1;
+    Sleep(65000);
+    const auto data = std::make_unique<ViewData>();
+    sampler->read([&](const Snapshot& s, const History& h, const Analyzer& a, const ProcessScanner& p) {
+        data->s = s;
+        data->h = h;
+        data->d = a.current();
+        data->copyProcesses(p);
+    });
+    sampler->stop();
+    data->limits = settings.limits;
+    ViewState state;
+    state.focus = followBusiest(*data, {});
+    const Reading r(*data, state.focus);
+    constexpr const wchar_t* names[] = {L"cpu", L"gpu", L"vram", L"ram", L"pcie", L"disk", L"net"};
+    wchar_t path[MAX_PATH];
+    for (int variant = 0; variant < 4; ++variant) {
+        const int light = variant & 1;
+        english = variant > 1;
+        const Theme& theme = light ? kLight : kDark;
+        const wchar_t* const suffix = variant == 0 ? L"de-dark" : variant == 1 ? L"de-light" : variant == 2 ? L"en-dark" : L"en-light";
+        for (int page = 0; page < 2 + kResources; ++page) {  // Übersicht, Einstellungen, dann je Ressource
+            state.resource = static_cast<Resource>(std::max(0, page - 2));
+            if (page > 1 && (state.resource == Resource::Vram || state.resource == Resource::Pcie)) continue;
+            state.page = page == 0 ? Page::Quick : page == 1 ? Page::Settings : Page::Detail;
+            const Size size = page > 1 ? detailSize(r, state.resource) : kQuickSize;
+            if (!canvas.open(static_cast<int>(std::lround(size.w * dpi / 96)), static_cast<int>(std::lround(size.h * dpi / 96)), dpi)) return 1;
+            Elements elements;
+            if (!canvas.frame(theme.bg, [&] {
+                    Painter p{canvas, theme, elements, state};
+                    if (page == 0) p.quick(r); else if (page == 1) p.settings(settings, false); else p.detail(r);
+                })) return 2;
+            swprintf_s(path, L"%s\\%s-%s.bmp", folder, page == 0 ? L"quick-view" : page == 1 ? L"settings" : names[page - 2], suffix);
+            if (!save(canvas, path)) return 3;
+            printf("%ls\n", path);
+        }
+        // Tray-Icons in der Größe für 200 Prozent, je Ressource mit ihrer gemessenen Last
+        if (!canvas.open(kResources * 48, 48, 96)) return 1;
+        canvas.frame(light ? 0xEEEEEE : 0x202020, [] {});
+        uint32_t* const px = const_cast<uint32_t*>(canvas.pixels());
+        TrayPicture tray;
+        for (int k = 0; k < kResources; ++k) {
+            const Resource res = static_cast<Resource>(k);
+            const float load = trayLoad(data->s, res, settings.limits);
+            tray.draw(32, res, load, has(load) ? static_cast<TrayState>(0) : static_cast<TrayState>(4), theme);
+            for (int y = 0; y < tray.size; ++y)
+                for (int x = 0; x < tray.size; ++x)
+                    if (const uint32_t c = tray.pixel[y * tray.size + x]) px[(8 + y) * canvas.width() + k * 48 + 8 + x] = c;
+        }
+        swprintf_s(path, L"%s\\tray-%s.bmp", folder, suffix);
+        if (!save(canvas, path)) return 3;
+    }
+    return 0;
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
+    if (const int helper = nvidiaHelperMain(argc, argv); helper >= 0) return helper;
+    if (argc > 1 && !wcscmp(argv[1], L"--en")) { english = true; --argc; ++argv; }
+    if (argc > 1 && !wcscmp(argv[1], L"--texts")) return texts();
+    if (argc > 2 && !wcscmp(argv[1], L"--live")) return live(argv[2], static_cast<float>(argc > 3 ? _wtoi(argv[3]) : 200) * 0.96f);
     const wchar_t* folder = argc > 1 ? argv[1] : L".";
     const float dpi = static_cast<float>(argc > 2 ? _wtoi(argv[2]) : 200) * 0.96f;
     const wchar_t* const only = argc > 3 ? argv[3] : nullptr;

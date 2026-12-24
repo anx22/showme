@@ -249,6 +249,10 @@ void Flyout::invoke(int id) {
         settings_.appIcon = id - act::kAppIcon;
         applyFrame();
         changed();
+    } else if (id >= act::kLanguage && id < act::kLanguage + 3) {
+        settings_.language = id - act::kLanguage;
+        settings_.applyLanguage();
+        changed();
     } else if (id == act::kAutostart) {
         host_.autostartToggled();
         paint();

@@ -9,10 +9,12 @@ struct Settings {
     bool vendorAlways = false;   // NVIDIA-Werte auch ohne offenes Fenster
     bool notify = true;          // kritische Befunde melden
     uint32_t extraIcons = 0;     // Bit je Resource: zusätzliches Tray-Icon
+    int language = 0;            // 0 wie Windows, 1 Deutsch, 2 Englisch
     Thresholds limits;
 
     void load();
     bool save() const;
+    void applyLanguage() const;  // wie Windows: Deutsch bei deutscher Anzeigesprache, sonst Englisch
 };
 
 // ShowMe.ini neben der EXE (portabel), sonst unter %LOCALAPPDATA%\ShowMe.

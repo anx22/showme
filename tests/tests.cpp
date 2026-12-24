@@ -36,6 +36,13 @@ void formats() {
     TEXT_IS(formatNet(1000), L"1 Gbit/s");
     TEXT_IS(formatNet(2500), L"2,5 Gbit/s");
     TEXT_IS(formatGb(78.21), L"78,2 GB");
+    TEXT_IS(formatAgo(22), L"vor 22 s");
+    english = true;
+    TEXT_IS(Text{}.number(1234567.891, 1), L"1,234,567.9");
+    TEXT_IS(formatRate(21400), L"21.4 GB/s");
+    TEXT_IS(formatAgo(180), L"3 min ago");
+    TEXT_IS(Text{}.percent(98).add(percentSign()), L"98%");
+    english = false;
     TEXT_IS(formatDuration(119), L"119 s");
     TEXT_IS(formatDuration(120), L"2 min");
     Text full;

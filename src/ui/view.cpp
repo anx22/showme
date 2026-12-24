@@ -88,9 +88,9 @@ void Painter::bar(float x, float y, float w, float h, float percent, Color color
     if (has(percent) && percent > 0) c.rect(x, y, std::max(1.f, w * std::min(percent, 100.f) / 100), h, color, h / 2);
 }
 
-void Painter::percentValue(float right, float baseline, float v, bool cause) {
+void Painter::percentValue(float right, float baseline, float v, bool cause, bool critical) {
     if (c.firstPass()) return;
-    const Color color = cause ? t.warnText : t.ink;
+    const Color color = !cause ? t.ink : critical ? t.crit : t.warnText;
     Text n;
     n.percent(v);
     if (has(v)) {

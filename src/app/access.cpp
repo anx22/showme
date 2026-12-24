@@ -112,7 +112,8 @@ private:
     bool toggles() const { return id_ == act::kAutostart || id_ == act::kVendor || id_ == act::kNotify || (id_ >= act::kExtra && id_ < act::kExtra + kResources); }
     bool selectable() const {
         return id_ == act::kMinute || id_ == act::kTenMinutes || (id_ >= act::kDisk && id_ < act::kDisk + kMaxDisks) ||
-               (id_ >= act::kNet && id_ < act::kNet + kMaxNets) || (id_ >= act::kAppIcon && id_ < act::kAppIcon + 4);
+               (id_ >= act::kNet && id_ < act::kNet + kMaxNets) || (id_ >= act::kAppIcon && id_ < act::kAppIcon + 4) ||
+               (id_ >= act::kLanguage && id_ < act::kLanguage + 3);
     }
 
     Access& root_;

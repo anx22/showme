@@ -6,6 +6,8 @@
 
 namespace showme {
 
+bool english = false;
+
 size_t Text::size() const { return wcslen(s); }
 
 Text& Text::add(wchar_t c) {
@@ -33,10 +35,10 @@ Text& Text::number(double v, int decimals) {
     do { digits[len++] = static_cast<wchar_t>(L'0' + whole % 10); whole /= 10; } while (whole);
     while (len) {
         add(digits[--len]);
-        if (len && len % 3 == 0) add(L'.');
+        if (len && len % 3 == 0) add(english ? L',' : L'.');
     }
     if (decimals > 0) {
-        add(L',');
+        add(english ? L'.' : L',');
         int64_t rest = n % scale;
         for (int64_t d = scale / 10; d; d /= 10) add(static_cast<wchar_t>(L'0' + rest / d % 10));
     }
@@ -68,6 +70,11 @@ Text formatNet(double mbit) {
 Text formatGb(double gib) {
     Text t;
     return t.number(gib, 1).add(L" GB");
+}
+
+Text formatAgo(int seconds) {
+    Text t;
+    return english ? t.add(formatDuration(seconds).c_str()).add(L" ago") : t.add(L"vor ").add(formatDuration(seconds).c_str());
 }
 
 Text formatDuration(int seconds) {

@@ -27,6 +27,7 @@ public:
 
     int run(int command) {
         settings_.load();
+        settings_.applyLanguage();
         sampler_.configure(settings_.limits);
         sampler_.setVendorAlways(settings_.vendorAlways);
         WNDCLASSEXW c{sizeof(c)};
@@ -146,12 +147,12 @@ private:
         flyout_.close();
         const HMENU m = CreatePopupMenu();
         if (!m) return;
-        AppendMenuW(m, MF_STRING, kOpen, L"Übersicht öffnen");
-        AppendMenuW(m, MF_STRING, kSettings, L"Einstellungen");
-        AppendMenuW(m, MF_STRING | (autostartEnabled() ? MF_CHECKED : 0), kAuto, L"Mit Windows starten");
-        AppendMenuW(m, MF_STRING | (sampler_.paused() ? MF_CHECKED : 0), kPause, L"Messung anhalten");
+        AppendMenuW(m, MF_STRING, kOpen, tr(L"Übersicht öffnen", L"Open overview"));
+        AppendMenuW(m, MF_STRING, kSettings, tr(L"Einstellungen", L"Settings"));
+        AppendMenuW(m, MF_STRING | (autostartEnabled() ? MF_CHECKED : 0), kAuto, tr(L"Mit Windows starten", L"Start with Windows"));
+        AppendMenuW(m, MF_STRING | (sampler_.paused() ? MF_CHECKED : 0), kPause, tr(L"Messung anhalten", L"Pause measuring"));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, kQuit, L"Beenden");
+        AppendMenuW(m, MF_STRING, kQuit, tr(L"Beenden", L"Quit"));
         SetMenuDefaultItem(m, kOpen, FALSE);
         SetForegroundWindow(window_);
         const UINT id = static_cast<UINT>(TrackPopupMenuEx(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, x, y, window_, nullptr));
@@ -250,7 +251,7 @@ private:
         tipAt_ = now;
         Text title, values;
         sampler_.read([&](const Snapshot& s, const History& h, const Analyzer& a, const ProcessScanner&) {
-            if (sampler_.paused()) title.add(L"Messung angehalten"); else if (h.newest() < 0) title.add(L"Messung startet"); else title = headline(s, a.current());
+            if (sampler_.paused()) title.add(tr(L"Messung angehalten", L"Measuring paused")); else if (h.newest() < 0) title.add(tr(L"Messung startet", L"Measuring starts")); else title = headline(s, a.current());
             auto part = [&](const wchar_t* name, float v) { if (has(v)) values.add(values.size() ? L", " : L"").add(name).add(L" ").percent(v).add(L" %"); };
             part(L"CPU", trayLoad(s, Resource::Cpu, settings_.limits));
             part(L"GPU", trayLoad(s, Resource::Gpu, settings_.limits));
@@ -280,7 +281,7 @@ private:
         const int px = GetSystemMetrics(SM_CXICON);
         d.hBalloonIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_CHIP + settings_.appIcon), IMAGE_ICON, px, px, 0));
         StringCchCopyW(d.szInfoTitle, std::size(d.szInfoTitle), title.c_str());
-        StringCchCopyW(d.szInfo, std::size(d.szInfo), L"Ein Klick auf das Symbol zeigt Ursache und Folge.");
+        StringCchCopyW(d.szInfo, std::size(d.szInfo), tr(L"Ein Klick auf das Symbol zeigt Ursache und Folge.", L"Click the icon to see cause and effect."));
         if (Shell_NotifyIconW(NIM_MODIFY, &d)) { toldKey_ = key; toldSince_ = f.since; toldAt_ = now; }
         if (d.hBalloonIcon) DestroyIcon(d.hBalloonIcon);
     }

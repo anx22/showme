@@ -20,13 +20,13 @@ constexpr Cell kCells[] = {{Resource::Vram, 0, false}, {Resource::Gpu, 0, true},
 // Nebenangabe unter dem Namen für den Moment `age`
 Text subline(const Reading& r, Resource res, int age, bool known) {
     Text t;
-    if (!known) return t.add(res == Resource::Pcie && r.v.s.gpu.vendor == Avail::Pending ? L"wird gemessen" : L"kein Messwert");
+    if (!known) return t.add(res == Resource::Pcie && r.v.s.gpu.vendor == Avail::Pending ? tr(L"wird gemessen", L"measuring") : tr(L"kein Messwert", L"no reading"));
     const Snapshot& s = r.v.s;
     auto pair = [&](double a, double b, int decimalsB, const wchar_t* unit) {
         return t.number(a, 1).add(kNb).add(L"/").add(kNb).number(b, decimalsB).add(kNb).add(unit);
     };
     switch (res) {
-        case Resource::Cpu: return t.add(L"Kern max. ").percent(r.value(Metric::CpuMaxCore, age)).add(kNb).add(L"%");
+        case Resource::Cpu: return t.add(tr(L"Kern max. ", L"Core max. ")).percent(r.value(Metric::CpuMaxCore, age)).add(percentSign());
         case Resource::Ram: return pair(r.value(Metric::MemUsedGb, age), s.mem.totalGb, s.mem.totalGb >= 100 ? 0 : 1, L"GB");
         case Resource::Vram: return pair(r.value(Metric::GpuVramGb, age), s.gpu.vramGb, 1, L"GB");
         case Resource::Gpu: {
@@ -44,10 +44,10 @@ Text subline(const Reading& r, Resource res, int age, bool known) {
 }
 
 void spoken(Element& e, const Reading& r, Resource res, float v, const Text& sub, const Story& story) {
-    if (!has(v)) { e.value.add(L"kein Messwert"); return; }
-    e.value.percent(v).add(L" Prozent");
+    if (!has(v)) { e.value.add(tr(L"kein Messwert", L"no reading")); return; }
+    e.value.percent(v).add(tr(L" Prozent", L" percent"));
     if (sub.size()) e.value.add(L", ").add(sub.c_str());
-    if (story.cause == res) e.value.add(story.severity == Severity::Critical ? L", kritisch" : L", Ursache des Engpasses");
+    if (story.cause == res) e.value.add(story.severity == Severity::Critical ? tr(L", kritisch", L", critical") : tr(L", Ursache des Engpasses", L", cause of the bottleneck"));
     (void)r;
 }
 
@@ -87,7 +87,7 @@ void Painter::quick(const Reading& r) {
 
         const Color data = dataColor(t, q.r);
         c.resourceIcon(q.r, q.right ? 260.f : 176.f, y, 44, causeNow ? alarm : data, known, t);
-        percentValue(x + 140, y + 19, now, causeNow);
+        percentValue(x + 140, y + 19, now, causeNow, critical);
         const float room = 140 - 8 - (c.firstPass() ? 0 : c.textWidth(L"100", Style::Value) + 14);
         c.text(x, y + 13, name.c_str(), Style::Name, t.ink, Align::Left, now >= 99.5f ? room : room + 14);
         c.text(x, y + 36, sub.c_str(), Style::Small, t.sec, Align::Left, 140);
@@ -162,10 +162,10 @@ void Painter::quick(const Reading& r) {
         const GpuInfo& g = v.s.gpu;
         auto rate = [](float x) { Text s; s.number(x, 1); return has(x) ? s.add(kNb).add(L"GB/s") : s; };
         if (g.vendor == Avail::Unsupported) {
-            c.text(260, y + 13, L"Durchsatz nur mit NVIDIA-Treiber", Style::Small, t.sec, Align::Left, 200);
-            c.text(260, y + 30, L"messbar", Style::Small, t.sec);
+            c.text(260, y + 13, tr(L"Durchsatz nur mit NVIDIA-Treiber", L"Throughput needs the"), Style::Small, t.sec, Align::Left, 200);
+            c.text(260, y + 30, tr(L"messbar", L"NVIDIA driver"), Style::Small, t.sec);
         } else {
-            c.text(260, y + 13, L"Zur Karte", Style::Small, t.ink);
+            c.text(260, y + 13, tr(L"Zur Karte", L"To the card"), Style::Small, t.ink);
             c.text(460, y + 13, rate(r.value(Metric::GpuPcieRx, age)).c_str(), Style::Small, t.ink, Align::Right);
             bar(260, y + 19, 200, 5, r.pcieToCard(age), t.io);
             if (has(g.pciePeak) && g.pcieTheoretical > 0) {
@@ -173,12 +173,12 @@ void Painter::quick(const Reading& r) {
                 c.rect(mark - 1, y + 16, 3, 11, t.bg);
                 c.rect(mark, y + 16, 1, 11, t.ink);
             }
-            c.text(260, y + 42, L"Zurück", Style::Small, t.ink);
+            c.text(260, y + 42, tr(L"Zurück", L"Back"), Style::Small, t.ink);
             c.text(460, y + 42, rate(r.value(Metric::GpuPcieTx, age)).c_str(), Style::Small, t.ink, Align::Right);
             bar(260, y + 48, 200, 5, r.pcieBack(age), t.io);
             Text limit;
-            if (g.pcieGen) limit.add(L"Grenze je Richtung");
-            else limit.add(g.vendor == Avail::Failed ? L"NVIDIA-Treiber antwortet nicht" : L"NVIDIA-Werte werden geladen");
+            if (g.pcieGen) limit.add(tr(L"Grenze je Richtung", L"Limit per direction"));
+            else limit.add(g.vendor == Avail::Failed ? tr(L"NVIDIA-Treiber antwortet nicht", L"NVIDIA driver not responding") : tr(L"NVIDIA-Werte werden geladen", L"Loading NVIDIA readings"));
             c.text(260, y + 74, limit.c_str(), Style::Small, t.sec);
             if (g.pcieGen) c.text(460, y + 74, rate(g.pcieTheoretical).c_str(), Style::Small, t.sec, Align::Right);
         }
@@ -187,7 +187,7 @@ void Painter::quick(const Reading& r) {
     // --- Diagnose ------------------------------------------------------------------------------
     c.fill(0, kStory, kQuickSize.w, kQuickSize.h - kStory, t.well);
     Text hint;
-    if (column < 0) hint.add(L"1 Punkt = 2").add(kNb).add(L"s"); else hint.add(L"vor ").add(formatDuration(back * kStep).c_str());
+    if (column < 0) hint.add(tr(L"1 Punkt = 2", L"1 dot = 2")).add(kNb).add(L"s"); else hint = formatAgo(back * kStep);
     const float hintWidth = c.firstPass() ? 0 : c.textWidth(hint.c_str(), Style::Small);
     c.text(20, 438, story.title.c_str(), Style::Title, critical ? t.crit : t.ink, Align::Left, 440 - 12 - hintWidth);
     c.text(460, 438, hint.c_str(), Style::Small, t.sec, Align::Right);

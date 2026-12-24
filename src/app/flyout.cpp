@@ -62,13 +62,13 @@ bool Flyout::open(Page page) {
 }
 
 void Flyout::greet() {
+    if (!open(Page::Quick)) return;
     state_.welcome = true;
-    if (!open(Page::Quick)) state_.welcome = false;
+    redraw();
 }
 
 void Flyout::close() {
     if (!window_) return;
-    state_.welcome = false;
     const HWND old = window_;
     window_ = nullptr;
     SetWindowLongPtrW(old, GWLP_USERDATA, 0);

@@ -115,6 +115,8 @@ A separate command-line tool prints every sensor and its availability:
 
 Development happens on an NVIDIA RTX 4080. Other graphics cards are untested so far.
 
+Show Me was developed with Claude, an AI model by Anthropic.
+
 ## Contributing
 
 Reports from other hardware are especially useful. See [CONTRIBUTING.md](CONTRIBUTING.md). For security problems, please read [SECURITY.md](SECURITY.md) first.

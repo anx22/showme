@@ -115,6 +115,8 @@ Ein eigenes Kommandozeilenwerkzeug gibt alle Sensoren und ihre Verfügbarkeit au
 
 Entwickelt wird auf einer NVIDIA RTX 4080. Andere Grafikkarten sind bisher ungetestet.
 
+Show Me wurde mit Claude entwickelt, einem KI-Modell von Anthropic.
+
 ## Mitmachen
 
 Besonders helfen Rückmeldungen von anderer Hardware. Näheres steht in [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch). Bei Sicherheitsproblemen bitte zuerst [SECURITY.md](SECURITY.md) (Englisch) lesen.

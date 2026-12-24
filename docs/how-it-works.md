@@ -63,18 +63,19 @@ These are the default conditions:
 
 | Finding | Condition | Held for |
 |---|---|---|
-| Possible CPU limit | Busiest core at 95% or more, total CPU load under 60%, GPU load between 15 and 75% | 10 s |
-| VRAM bottleneck | VRAM at 95% or more, GPU active, and data on the move: high PCIe traffic, a busy copy engine or growing shared memory | 5 s |
+| Possible CPU limit | Busiest core at 95% or more, total CPU load under 80%, 3D or compute load between 15 and 75%. With three or more busy threads the finding names the CPU, otherwise a single core | 10 s |
+| VRAM bottleneck | Card with at least 1.5 GB of its own memory, VRAM at 95% or more, GPU active but under 90%, and data on the move: high PCIe traffic, a busy copy engine or growing shared memory | 5 s |
 | Thermal throttling | The driver reports a thermal limit | 5 s |
-| Hardware slowdown | The driver reports a hardware protection limit, GPU load at 20% or more | 3 s |
+| Power supply holds back the GPU | The driver reports the external power brake, GPU load at 20% or more | 3 s |
+| Clock lowered, reason unclear | The driver reports a hardware slowdown without naming heat or power, the clock has dropped by more than 3%, GPU load at 20% or more | 5 s |
 | CPU limited by firmware | Performance limit under 95%, CPU load at 30% or more | 10 s |
 | Memory pressure | Memory at 94% or more with heavy paging, or commit charge at 92% or more | 5 s |
 | Memory exhausted | Commit charge at 98% or more | 3 s |
-| Slow drive | Active 95% of the time, latency at 20 ms or more (HDD: 100 ms), under 100 MB/s (HDD: 20 MB/s) | 5 s |
+| Slow drive | Active 95% of the time, latency at 20 ms or more (HDD: 100 ms), under 100 MB/s (HDD: 20 MB/s). Also reported when requests are waiting but none completes | 5 s |
 | Drive too hot | At or above the drive's own critical temperature | at once |
 | Drive failing | The NVMe health log reports a critical warning | at once |
-| Network errors | 10 or more errors or discarded packets per second | 5 s |
+| Network errors | 10 or more errors or discarded packets per second, and at least 0.1% of all packets | 5 s |
 
-Every finding has a level of evidence: suspected, likely or confirmed. A single busy core is only ever *suspected* to be the limit. Thermal throttling counts as *confirmed* once the driver reports it and the clock has actually dropped.
+Every finding has a level of evidence: suspected, likely or confirmed. A single busy core is only ever *suspected* to be the limit. If a second finding is active, the overview names it as well. Thermal throttling counts as *confirmed* once the driver reports it and the clock has actually dropped.
 
 Full load on the GPU, CPU, network or a drive is recognised as such and is not a finding.

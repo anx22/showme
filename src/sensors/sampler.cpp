@@ -88,7 +88,7 @@ void Sampler::measure() {
     // NVML läuft bei offenem Fenster, auf Wunsch dauerhaft oder für 20 s, um Drosselung zu belegen.
     if (analyzer_.current().wantsGpuProof && slot >= vendorIdleFrom_ + 120 && slot > vendorUntil_) vendorUntil_ = slot + 20;
     const bool vendor = visible || vendorAlways_ || slot <= vendorUntil_ ||
-                        analyzer_.active(Rule::GpuThermal) || analyzer_.active(Rule::GpuHardware);
+                        analyzer_.active(Rule::GpuThermal) || analyzer_.active(Rule::GpuHardware) || analyzer_.active(Rule::GpuUnclear);
     if (vendor && !gpu_.vendorWanted()) gpu_.vendorStart();
     if (!vendor && gpu_.vendorWanted()) { gpu_.vendorStop(); vendorIdleFrom_ = slot; }
 
@@ -105,7 +105,10 @@ void Sampler::measure() {
     cpu_.samplePower(work_);  // wartet im Windows-Treiber oft 10 bis 100 ms, deshalb nach allen anderen
     if (visible) DiskSensor::sampleFreeSpace(work_);
     // Nähert sich ein Laufwerk seiner Grenze, wird auch im Hintergrund öfter nachgesehen.
-    if (slot - lastHealth_ >= (visible || DiskSensor::nearlyHot(work_) ? 30 : 600)) { disk_.sampleHealth(work_); lastHealth_ = slot; }
+    // Anhaltende Arbeit kann ein Laufwerk in wenigen Minuten von kühl auf heiß bringen.
+    bool watch = visible || DiskSensor::nearlyHot(work_);
+    for (int d = 0; d < work_.diskCount; ++d) watch |= history_.window(idx(d, DiskMetric::Active), 30).mean > 50;
+    if (slot - lastHealth_ >= (watch ? 30 : 600)) { disk_.sampleHealth(work_); lastHealth_ = slot; }
 
     const int covers = lastSlot_ >= 0 && slot - lastSlot_ <= 12 ? static_cast<int>(slot - lastSlot_) : 1;
     lastSlot_ = slot;

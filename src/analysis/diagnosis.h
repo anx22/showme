@@ -22,12 +22,13 @@ enum class Rule : uint8_t {
     DiskHot,          // Laufwerk über seiner eigenen kritischen Temperatur
     MemoryExhausted,  // Commit-Limit fast erreicht
     GpuThermal,       // Takt wegen Temperatur gesenkt, vom Treiber bestätigt
-    GpuHardware,      // Karte senkt den Takt selbst: Stromversorgung (belegt) oder unklarer Grund (wahrscheinlich)
+    GpuHardware,      // Stromversorgung bremst die Karte, vom Treiber bestätigt
+    GpuUnclear,       // Karte senkt den Takt, der Treiber nennt keinen Grund
     CpuLimited,       // Firmware begrenzt die Prozessorleistung
     VramFull,         // VRAM voll und Nachladen über PCIe
     MemoryPressure,   // RAM knapp und Auslagern
     DiskSlow,         // Laufwerk voll beschäftigt, aber kaum Durchsatz oder gar kein Zugriff fertig
-    CpuSingleCore,    // ein Kern am Anschlag, GPU wartet
+    CpuSingleCore,    // einzelne Kerne am Anschlag, GPU wartet
     NetErrors,        // spürbarer Anteil der Pakete fehlerhaft oder verworfen
     Count
 };
@@ -42,6 +43,7 @@ struct Finding {
     int64_t since = 0;           // Sekunde, in der der Zustand begann (nicht: erkannt wurde)
     int device = -1;             // Laufwerk oder Adapter
     float value = kMissing;      // Messwert der Ursache
+    int cores = 1;               // nur CpuSingleCore: wie viele Threads ausgelastet sind
     bool ramFull = false;        // nur MemoryPressure: belegter RAM ist der Auslöser, sonst die Speicherzusage
     float before = kMissing, after = kMissing;  // Folge: z. B. GPU-Last vorher und jetzt
 };

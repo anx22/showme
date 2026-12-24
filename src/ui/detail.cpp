@@ -42,15 +42,16 @@ int processRows(const Reading& r, Resource res) {
 
 Resource pageOf(Resource r) { return r == Resource::Vram || r == Resource::Pcie ? Resource::Gpu : r; }
 
-const wchar_t* shortName(Rule r) {
-    switch (r) {
+const wchar_t* shortName(const Finding& f) {
+    switch (f.rule) {
         case Rule::VramFull: return tr(L"VRAM voll", L"VRAM full");
         case Rule::GpuThermal: return tr(L"zu heiß", L"too hot");
-        case Rule::GpuHardware: return tr(L"Hardware-Schutz", L"protection");
+        case Rule::GpuHardware: return tr(L"Stromversorgung", L"power supply");
+        case Rule::GpuUnclear: return tr(L"Takt gesenkt", L"clock lowered");
         case Rule::CpuLimited: return tr(L"gebremst", L"held back");
         case Rule::MemoryPressure: case Rule::MemoryExhausted: return tr(L"RAM knapp", L"RAM low");
         case Rule::DiskSlow: return tr(L"überlastet", L"overloaded");
-        case Rule::CpuSingleCore: return tr(L"ein Kern voll", L"one core full");
+        case Rule::CpuSingleCore: return f.cores > 2 ? tr(L"CPU voll", L"CPU full") : tr(L"ein Kern voll", L"one core full");
         case Rule::NetErrors: return tr(L"Paketfehler", L"Packet errors");
         default: return tr(L"Befund", L"finding");
     }
@@ -118,7 +119,7 @@ struct Sheet {
             const float x = 20 + 5 * (60 - static_cast<float>(story.causeAge / second));
             c.line(x, 232, x, 313, 1, alarm);
             Text m;
-            m.add(shortName(f.rule)).add(L", −").add(formatDuration(story.causeAge).c_str());
+            m.add(shortName(f)).add(L", −").add(formatDuration(story.causeAge).c_str());
             const float half = c.firstPass() ? 0 : c.textWidth(m.c_str(), Style::Small) / 2, mid = std::clamp(x, 20 + half, 320 - half);
             from = mid - half - 6; to = mid + half + 6;
             label(mid, 327, m.c_str(), Style::Small, story.severity == Severity::Critical ? t.crit : t.warnText, Align::Center);
@@ -372,8 +373,8 @@ void Sheet::cpu() {
     Text ramSub, coreSub;
     ramSub.add(formatGb(s.mem.availableGb).c_str()).add(tr(L" frei", L" free"));
     node(24, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub, story.cause == Resource::Ram);
-    node(327, Resource::Cpu, tr(L"Kern", L"Core"), r.value(Metric::CpuMaxCore), coreSub.add(tr(L"höchster, Thread ", L"highest, thread ")).number(best, 0), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuSingleCore);
-    node(630, Resource::Cpu, tr(L"Gesamt", L"Total"), r.value(Metric::CpuTotal), withUnit(q.logical, 0, L"Threads"), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuLimited);
+    node(327, Resource::Cpu, tr(L"Kern", L"Core"), r.value(Metric::CpuMaxCore), coreSub.add(tr(L"höchster, Thread ", L"highest, thread ")).number(best, 0), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuSingleCore && r.v.d.finding.cores < 3);
+    node(630, Resource::Cpu, tr(L"Gesamt", L"Total"), r.value(Metric::CpuTotal), withUnit(q.logical, 0, L"Threads"), story.cause == Resource::Cpu && (r.v.d.finding.rule == Rule::CpuLimited || r.v.d.finding.cores > 2));
     p.noMeasure(92, 110, 317);
     p.noMeasure(395, 110, 620);
 

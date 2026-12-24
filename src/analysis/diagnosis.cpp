@@ -165,9 +165,13 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
                   .value = temp, .before = past.max, .after = clock};
         judge(Rule::GpuThermal, t, (why & ThrottleThermal) != 0, (why & ThrottleThermal) != 0, 5, 15, f);
         const bool supply = (why & ThrottleSupply) != 0, unclear = (why & ThrottleUnclear) != 0;
-        f.severity = supply ? Severity::Critical : Severity::Warning;
-        f.evidence = supply ? Evidence::Confirmed : Evidence::Likely;
-        judge(Rule::GpuHardware, t, (supply || (unclear && slower)) && over(gpu5, 20), supply || unclear, supply ? 3 : 5, 15, f);
+        // Zwei Regeln: Endet das Stromproblem, darf seine Aussage nicht am unklaren Rest hängen bleiben.
+        f.severity = Severity::Critical;
+        f.evidence = Evidence::Confirmed;
+        judge(Rule::GpuHardware, t, supply && over(gpu5, 20), supply, 3, 15, f);
+        f.severity = Severity::Warning;
+        f.evidence = Evidence::Likely;
+        judge(Rule::GpuUnclear, t, unclear && slower && over(gpu5, 20), unclear && slower, 5, 15, f);
         const float hotAt = has(s.gpu.tempLimitC) ? std::min(L.gpuHotC, s.gpu.tempLimitC - 3) : L.gpuHotC;
         result_.wantsGpuProof = over(mean(h, Metric::GpuTemp, 5), hotAt);
 
@@ -187,7 +191,7 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
         if (moving) movedAt_ = t;
         // Rechnet die GPU voll, wartet sie nicht. Voller Speicher allein ist kein Engpass, dafür müssen Daten wandern.
         // Grafik im Prozessor hat oft nur einen kleinen eigenen Speicher, der im Alltag voll ist.
-        const bool waits = under(gpu10, 90) && s.gpu.vramGb >= 2, recent = movedAt_ >= 0 && t - movedAt_ <= 45;
+        const bool waits = under(gpu10, 90) && s.gpu.vramGb >= 1.5, recent = movedAt_ >= 0 && t - movedAt_ <= 45;
         Finding f{.severity = Severity::Warning, .evidence = pcie || spilling ? Evidence::Likely : Evidence::Suspected, .value = vram};
         const State& st = state_[static_cast<int>(Rule::VramFull)];
         const int64_t began = st.on ? st.finding.since : st.trueSince;
@@ -207,8 +211,18 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
         const float render = larger(mean(h, Metric::Gpu3D, 10), mean(h, Metric::GpuCompute, 10));
         // Unter 15 % GPU-Last wartet niemand auf die GPU, dann ist ein voller Kern einfach Arbeit.
         const bool waits = over(render, 15) && under(render, 75) && under(gpu10, 90);
+        // Ab drei vollen Threads verteilt sich die Arbeit schon; dann gilt die Aussage der ganzen CPU.
+        const State& one = state_[static_cast<int>(Rule::CpuSingleCore)];
+        const float full = one.on && one.finding.cores > 2 ? 80.f : 88.f;  // damit die Aussage nicht hin und her springt
+        int busy = 0;
+        for (int k = 0; over(core, 88) && k < s.cpu.logical; ++k) {
+            float sum = 0;
+            int known = 0;
+            for (int a = 0; a < 10; ++a) if (const float v = h.core(k, a); has(v)) { sum += v; ++known; }
+            busy += known && sum / static_cast<float>(known) >= full;
+        }
         judge(Rule::CpuSingleCore, t, over(core, 95) && under(total, 80) && waits, over(core, 88) && over(render, 10) && under(render, 82) && under(total, 85), 10, 10,
-              {.severity = Severity::Warning, .evidence = Evidence::Suspected, .value = core, .after = render});
+              {.severity = Severity::Warning, .evidence = Evidence::Suspected, .value = core, .cores = std::max(1, busy), .after = render});
     }
 
     // --- Netz ------------------------------------------------------------------------------

@@ -31,7 +31,7 @@ Focus followBusiest(const ViewData& v, Focus now);
 
 class Reading {
 public:
-    Reading(const ViewData& v, Focus f) : v(v), f(f) {}
+    Reading(const ViewData& data, Focus focus);
 
     float value(Metric m, int age = 0) const { return v.h.at(idx(m), age); }
     float disk(DiskMetric m, int age = 0) const { return f.disk < 0 ? kMissing : v.h.at(idx(f.disk, m), age); }
@@ -49,6 +49,7 @@ public:
 
 private:
     float netShare(NetMetric m, int age) const;
+    double netScale_[2]{};                          // Mbit/s je Richtung, für die ganze gezeigte Minute gleich
 public:
     const DiskInfo* diskInfo() const { return f.disk < 0 ? nullptr : &v.s.disk[f.disk]; }
     const NetInfo* netInfo() const { return f.net < 0 ? nullptr : &v.s.net[f.net]; }

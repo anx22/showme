@@ -83,7 +83,7 @@ public:
     }
 
 private:
-    struct Told { int64_t since; ULONGLONG at; };
+    struct Told { Rule rule; uint64_t device; int64_t since; ULONGLONG at; };
     struct Slot { TrayPicture shown; HICON icon = nullptr; bool added = false; };
 
     static LRESULT CALLBACK procedure(HWND w, UINT m, WPARAM a, LPARAM b) {
@@ -326,15 +326,22 @@ private:
     // Eine Meldung je Regel und Gerät, dieselbe frühestens nach zehn Minuten wieder.
     void notify(const Finding& f) {
         const ULONGLONG now = GetTickCount64();
-        const int device = std::clamp(f.device + 1, 0, kMaxDisks);
-        Told& told = told_[static_cast<int>(f.rule)][device];
-        if (told.at && (f.since == told.since || now - told.at < 600000)) return;
+        // Beginnt ein Befund neu, etwa nach Standby, meldet er sich frühestens nach zehn Minuten wieder.
+        // Ein Laufwerksdefekt geht nicht vorbei: höchstens einmal am Tag, auch nach dem Umstecken.
+        const ULONGLONG quiet = f.rule == Rule::DiskFailing ? 86400000 : 600000;
+        uint64_t device = 0;
+        Text title;
+        sampler_.read([&](const Snapshot& s, const History&, const Analyzer&, const ProcessScanner&) {
+            if (f.device >= 0) device = f.rule == Rule::NetErrors ? static_cast<uint64_t>(f.device) : s.disk[f.device].id;
+            title = headline(s, f);
+        });
+        Told* told = std::find_if(std::begin(told_), std::end(told_), [&](const Told& x) { return x.at && x.rule == f.rule && x.device == device; });
+        if (told == std::end(told_)) told = std::min_element(std::begin(told_), std::end(told_), [](const Told& x, const Told& y) { return x.at < y.at; });
+        else if (f.since == told->since || now - told->at < quiet) return;
         if (!slot_[kResources].added) return;
         // Bei Vollbild oder Präsentation verwirft Windows Meldungen. Dann wartet sie, bis sie jemand sehen kann.
         QUERY_USER_NOTIFICATION_STATE user = QUNS_ACCEPTS_NOTIFICATIONS;
         if (SUCCEEDED(SHQueryUserNotificationState(&user)) && user != QUNS_ACCEPTS_NOTIFICATIONS && user != QUNS_APP) return;
-        Text title;
-        sampler_.read([&](const Snapshot& s, const History&, const Analyzer&, const ProcessScanner&) { title = headline(s, f); });
         NOTIFYICONDATAW d = base(kMain);
         d.uFlags = NIF_INFO;
         d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME;
@@ -342,7 +349,7 @@ private:
         d.hBalloonIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_CHIP + settings_.appIcon), IMAGE_ICON, px, px, 0));
         StringCchCopyW(d.szInfoTitle, std::size(d.szInfoTitle), title.c_str());
         StringCchCopyW(d.szInfo, std::size(d.szInfo), tr(L"Klicken zeigt Ursache und Folge.", L"Click to see cause and effect."));
-        if (Shell_NotifyIconW(NIM_MODIFY, &d)) told = {f.since, now};
+        if (Shell_NotifyIconW(NIM_MODIFY, &d)) *told = {f.rule, device, f.since, now};
         if (d.hBalloonIcon) DestroyIcon(d.hBalloonIcon);
     }
 
@@ -356,7 +363,7 @@ private:
     TrayPicture scratch_;
     ULONGLONG tipAt_ = 0, keyAt_ = 0;
     int trimIn_ = 0;
-    Told told_[static_cast<int>(Rule::Count)][kMaxDisks + 1]{};
+    Told told_[16]{};
     bool tempBusy_ = false, tempOff_ = false;
 };
 

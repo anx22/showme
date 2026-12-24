@@ -22,6 +22,7 @@ using namespace showme;
 
 namespace {
 
+constexpr int kRules = static_cast<int>(Rule::Count);
 enum class Scene { Vram, Full, Idle, Lost, Critical, Fresh };
 
 void fillScene(ViewData& v, Scene scene) {
@@ -128,13 +129,13 @@ int texts() {
             fits(hello.title, Style::Title, 340, -1);
             for (int i = 0; i < 3; ++i) fits(hello.line[i].text, Style::Body, i < 2 ? 412.f : kLastLine, -1);
         }
-        for (int variant = 0; variant < 2 * 11 * 6; ++variant) {
+        for (int variant = 0; variant < 2 * kRules * 6; ++variant) {
             english = variant % 2;
-            const int rule = variant / 2 % 11, kind = variant / 22;
+            const int rule = variant / 2 % kRules, kind = variant / (2 * kRules);
             const auto data = std::make_unique<ViewData>();
             fillScene(*data, Scene::Full);
-            data->d.finding = {.rule = static_cast<Rule>(rule), .severity = Severity::Critical, .evidence = static_cast<Evidence>(kind % 3), .since = 480, .device = rule == 10 ? 0 : 2,
-                               .value = kind == 5 ? 0.f : 98.f, .ramFull = kind > 2, .before = 2700, .after = 1980};
+            data->d.finding = {.rule = static_cast<Rule>(rule), .severity = Severity::Critical, .evidence = static_cast<Evidence>(kind % 3), .since = 480, .device = static_cast<Rule>(rule) == Rule::NetErrors ? 0 : 2,
+                               .value = kind == 5 ? 0.f : 98.f, .cores = kind > 2 ? 12 : 1, .ramFull = kind > 2, .before = 2700, .after = 1980};
             const Story story = describe(Reading(*data, {}));
             fits(story.title, Style::Title, 440 - 12 - canvas.textWidth(tr(L"1 Säule = 2 s", L"1 column = 2 s"), Style::Small), rule);
             for (int i = 0; i < 3; ++i) fits(story.line[i].text, Style::Body, i < 2 ? 412.f : kLastLine, rule);

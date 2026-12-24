@@ -8,6 +8,7 @@
 #include "core/settings.h"
 #include "sensors/cpu_temp.h"
 #include "sensors/nvidia.h"
+#include "ui/model.h"
 #include "ui/tray_icon.h"
 
 using namespace showme;
@@ -130,7 +131,41 @@ struct Bench {
     bool on(Rule r) const { return a.active(r) != nullptr; }
 };
 
+// Die Netzkurve zeigt eine Minute in einem Maßstab: Mehr Durchsatz steht nie tiefer als weniger.
+void netCurve() {
+    auto v = std::make_unique<ViewData>();
+    v->s.netCount = 1; v->s.net[0].linkDown = v->s.net[0].linkUp = 1000;
+    v->limits.internetDownMbit = 250;
+    float now[kMetricCount];
+    for (float& x : now) x = kMissing;
+    for (int t = 1; t <= 20; ++t) { now[idx(0, NetMetric::Down)] = t <= 10 ? 200.f : 400.f; v->h.push(t, 1, now); }
+    const Reading r(*v, {.disk = -1, .net = 0});
+    CHECK(r.netDown(0) > r.netDown(15) && std::abs(r.netDown(0) - 40) < 0.5f && std::abs(r.netDown(15) - 20) < 0.5f);
+}
+
 void rules() {
+    {   // Eine Karte mit 2 GB meldet etwas weniger und zählt trotzdem.
+        auto b = std::make_unique<Bench>(); b->s.gpu.vramGb = 1.9; b->s.at(Metric::Gpu3D) = 60; b->s.at(Metric::GpuVram) = 97; b->s.at(Metric::GpuCopy) = 40; b->run(20);
+        CHECK(b->on(Rule::VramFull));
+    }
+    {   // Viele volle Threads: die CPU bremst, nicht ein einzelner Kern. Bei zweien bleibt es beim Kern.
+        for (const int full : {2, 9}) {
+            auto b = std::make_unique<Bench>(); b->s.cpu.logical = 12;
+            b->s.at(Metric::CpuMaxCore) = 97; b->s.at(Metric::CpuTotal) = 78; b->s.at(Metric::Gpu3D) = 30;
+            float load[12];
+            for (int k = 0; k < 12; ++k) load[k] = k < full ? 96.f : 20.f;
+            for (int i = 0; i < 20; ++i) { b->h.pushCores(b->t + 1, 1, load, 12); b->run(1); }
+            const Finding* f = b->a.active(Rule::CpuSingleCore);
+            CHECK(f && f->cores == full);
+        }
+    }
+    {   // Stromproblem vorbei, nur noch ein unklares Signal: Die Aussage zum Netzteil muss enden.
+        auto b = std::make_unique<Bench>(); b->s.gpu.vendor = Avail::Ok; b->s.at(Metric::Gpu3D) = 90; b->s.at(Metric::GpuClock) = 2700; b->run(20);
+        b->s.gpu.throttle = ThrottleSupply; b->run(10); CHECK(b->on(Rule::GpuHardware));
+        b->s.gpu.throttle = ThrottleUnclear; b->run(20); CHECK(!b->on(Rule::GpuHardware) && !b->on(Rule::GpuUnclear));
+        b->s.at(Metric::GpuClock) = 1500; b->run(10); CHECK(b->on(Rule::GpuUnclear) && !b->on(Rule::GpuHardware));
+        b->s.at(Metric::GpuClock) = 2700; b->run(20); CHECK(!b->on(Rule::GpuUnclear));
+    }
     { auto b = std::make_unique<Bench>(); CHECK(b->run(60).load == Load::Idle && b->a.current().active == 0); }
     {   // Rendern: volle GPU, kein Befund
         auto b = std::make_unique<Bench>(); b->run(30); b->s.at(Metric::Gpu3D) = 99; b->s.at(Metric::GpuVram) = 80;
@@ -431,6 +466,7 @@ int main() {
     history();
     moving();
     setup();
+    netCurve();
     rules();
     printf("%d Pruefungen, %d Fehler\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

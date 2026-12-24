@@ -85,12 +85,14 @@ float Reading::diskWrite(int age) const {
     return d ? share(disk(DiskMetric::Write, age), has(d->theoreticalMBs) ? d->theoreticalMBs : larger(d->peakReadMBs, d->peakWriteMBs)) : kMissing;
 }
 
-float Reading::netShare(NetMetric m, int age) const {
-    const NetInfo* n = netInfo();
-    const bool down = m == NetMetric::Down;
-    const float rate = net(m, age);
-    return n ? share(rate, netLimit(down ? v.limits.internetDownMbit : v.limits.internetUpMbit, down ? n->linkDown : n->linkUp, rate)) : kMissing;
+Reading::Reading(const ViewData& data, Focus focus) : v(data), f(focus) {
+    const NetInfo* const n = netInfo();
+    if (!n) return;
+    auto scale = [&](NetMetric m, double internet, double link) { return netLimit(internet, link, v.h.window(idx(f.net, m), 60).max); };
+    netScale_[0] = scale(NetMetric::Down, v.limits.internetDownMbit, n->linkDown);
+    netScale_[1] = scale(NetMetric::Up, v.limits.internetUpMbit, n->linkUp);
 }
+float Reading::netShare(NetMetric m, int age) const { return netInfo() ? share(net(m, age), netScale_[m == NetMetric::Up]) : kMissing; }
 float Reading::netDown(int age) const { return netShare(NetMetric::Down, age); }
 float Reading::netUp(int age) const { return netShare(NetMetric::Up, age); }
 
@@ -119,7 +121,7 @@ Resource causeOf(Rule r) {
     switch (r) {
         case Rule::DiskFailing: case Rule::DiskHot: case Rule::DiskSlow: return Resource::Disk;
         case Rule::MemoryExhausted: case Rule::MemoryPressure: return Resource::Ram;
-        case Rule::GpuThermal: case Rule::GpuHardware: return Resource::Gpu;
+        case Rule::GpuThermal: case Rule::GpuHardware: case Rule::GpuUnclear: return Resource::Gpu;
         case Rule::CpuLimited: case Rule::CpuSingleCore: return Resource::Cpu;
         case Rule::VramFull: return Resource::Vram;
         case Rule::NetErrors: return Resource::Net;
@@ -158,12 +160,13 @@ Text headline(const Snapshot& s, const Finding& f) {
             case Rule::DiskHot: return drive(s, f.device).add(tr(L" ist zu heiß", L" is too hot"));
             case Rule::MemoryExhausted: return t.add(tr(L"Speicher fast erschöpft", L"Memory almost exhausted"));
             case Rule::GpuThermal: return t.add(tr(L"GPU zu heiß, der Takt sinkt", L"GPU too hot, clock is dropping"));
-            case Rule::GpuHardware: return t.add(proven ? tr(L"Stromversorgung bremst die GPU", L"Power supply holds back the GPU") : tr(L"GPU senkt den Takt, Grund unklar", L"GPU lowers its clock, reason unclear"));
+            case Rule::GpuHardware: return t.add(tr(L"Stromversorgung bremst die GPU", L"Power supply holds back the GPU"));
+            case Rule::GpuUnclear: return t.add(tr(L"GPU senkt den Takt, Grund unklar", L"GPU lowers its clock, reason unclear"));
             case Rule::CpuLimited: return t.add(tr(L"CPU wird gebremst", L"CPU is being held back"));
             case Rule::VramFull: return t.add(guess ? tr(L"Vermutlich bremst voller VRAM", L"Full VRAM is probably the limit") : tr(L"VRAM voll, bremst wahrscheinlich", L"VRAM full, likely the limit"));
             case Rule::MemoryPressure: return t.add(f.ramFull ? tr(L"RAM voll, Windows lagert aus", L"RAM full, Windows is paging") : tr(L"Speicherzusage fast ausgeschöpft", L"Commit limit almost reached"));
             case Rule::DiskSlow: return drive(s, f.device).add(tr(L" kommt nicht hinterher", L" can't keep up"));
-            case Rule::CpuSingleCore: return t.add(tr(L"Vermutlich bremst ein CPU-Kern", L"One CPU core is probably the limit"));
+            case Rule::CpuSingleCore: return t.add(f.cores > 2 ? tr(L"Vermutlich bremst die CPU", L"The CPU is probably the limit") : tr(L"Vermutlich bremst ein CPU-Kern", L"One CPU core is probably the limit"));
             case Rule::NetErrors: return t.add(proven ? tr(L"Das Netzwerk verliert Pakete", L"The network is losing packets") : tr(L"Netzwerk verliert wohl Pakete", L"Network is likely losing packets"));
             default: break;
         }
@@ -267,9 +270,9 @@ Story describe(const Reading& r) {
                 consumer(2, By::Gpu);
                 st.sentence.add(tr(L"Der Treiber meldet eine Temperaturgrenze. Kühlung und Luftstrom prüfen.", L"The driver reports a temperature limit. Check cooling and airflow."));
                 break;
-            case Rule::GpuHardware:
+            case Rule::GpuHardware: case Rule::GpuUnclear:
                 st.affected = Resource::Gpu;
-                if (f.evidence == Evidence::Confirmed) {
+                if (f.rule == Rule::GpuHardware) {
                     cause(Icon::Power).add(tr(L"Der Treiber meldet eine Notbremse der Stromversorgung", L"The driver reports a power supply brake"));
                     line(2, Icon::Warn).add(tr(L"Netzteil und Stromkabel der Karte prüfen", L"Check power supply and the card's power cables"));
                     st.sentence.add(tr(L"Die Karte bekommt zu wenig oder schwankenden Strom. Netzteil und Kabel prüfen.", L"The card gets too little or unstable power. Check power supply and cables."));
@@ -288,10 +291,12 @@ Story describe(const Reading& r) {
                 break;
             case Rule::CpuSingleCore:
                 st.affected = Resource::Gpu;
-                percent(cause(Icon::Cpu).add(tr(L"Ein Kern ist ausgelastet mit ", L"One core is busy at ")), f.value);
+                if (f.cores > 2) cause(Icon::Cpu).number(f.cores, 0).add(tr(L" Threads sind ausgelastet", L" threads are fully busy"));
+                else percent(cause(Icon::Cpu).add(tr(L"Ein Kern ist ausgelastet mit ", L"One core is busy at ")), f.value);
                 percent(line(1, Icon::Gpu).add(tr(L"GPU nur zu ", L"GPU only ")), f.after).add(tr(L" ausgelastet", L" busy"));
                 consumer(2, By::Cpu);
-                st.sentence.add(tr(L"Diese Arbeit lässt sich vermutlich nicht auf mehr Kerne verteilen. Höherer Kerntakt hilft, mehr Kerne nicht.", L"This work probably can't be spread over more cores. A higher core clock helps, more cores don't."));
+                if (f.cores > 2) st.sentence.add(tr(L"Mehrere Threads rechnen am Anschlag, während die GPU Reserve hat. Vermutlich gibt die CPU das Tempo vor.", L"Several threads are maxed out while the GPU has headroom. The CPU probably sets the pace."));
+                else st.sentence.add(tr(L"Diese Arbeit lässt sich vermutlich nicht auf mehr Kerne verteilen. Höherer Kerntakt hilft, mehr Kerne nicht.", L"This work probably can't be spread over more cores. A higher core clock helps, more cores don't."));
                 break;
             case Rule::MemoryExhausted:
                 percent(cause(Icon::Ram).add(tr(L"Commit bei ", L"Commit at ")), f.value).add(tr(L" von ", L" of ")).add(formatGb(s.mem.commitLimitGb).c_str());

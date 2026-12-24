@@ -10,6 +10,7 @@ public:
     void sample(Snapshot& s);
     void requestScan() { scan_ = true; }          // nach An- oder Abstecken eines Geräts
     void sampleHealth(Snapshot& s);               // Temperatur und SMART, nur Halbleiterlaufwerke
+    static bool nearlyHot(const Snapshot& s);     // höchstens zehn Grad unter der kritischen Temperatur
     static void sampleFreeSpace(Snapshot& s);     // nur bei geöffnetem Fenster
     void rebase();
 

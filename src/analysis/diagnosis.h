@@ -22,13 +22,13 @@ enum class Rule : uint8_t {
     DiskHot,          // Laufwerk über seiner eigenen kritischen Temperatur
     MemoryExhausted,  // Commit-Limit fast erreicht
     GpuThermal,       // Takt wegen Temperatur gesenkt, vom Treiber bestätigt
-    GpuHardware,      // Hardware-Schutzabschaltung bremst den Takt
+    GpuHardware,      // Karte senkt den Takt selbst: Stromversorgung (belegt) oder unklarer Grund (wahrscheinlich)
     CpuLimited,       // Firmware begrenzt die Prozessorleistung
     VramFull,         // VRAM voll und Nachladen über PCIe
     MemoryPressure,   // RAM knapp und Auslagern
-    DiskSlow,         // Laufwerk voll beschäftigt, aber kaum Durchsatz
+    DiskSlow,         // Laufwerk voll beschäftigt, aber kaum Durchsatz oder gar kein Zugriff fertig
     CpuSingleCore,    // ein Kern am Anschlag, GPU wartet
-    NetErrors,        // Paketfehler oder Verwerfungen unter Last
+    NetErrors,        // spürbarer Anteil der Pakete fehlerhaft oder verworfen
     Count
 };
 
@@ -46,14 +46,16 @@ struct Finding {
     float before = kMissing, after = kMissing;  // Folge: z. B. GPU-Last vorher und jetzt
 };
 
-enum class Load : uint8_t { Idle, Normal, Gpu, Cpu, Net, Disk };  // produktive Volllast ist kein Befund
+enum class Load : uint8_t { Idle, Normal, Gpu, Cpu, Net, Disk };  // produktive Volllast ist kein Befund, begrenzt aber die Arbeit
 
 struct Diagnosis {
     Finding finding;             // wichtigster aktiver Befund, severity None = keiner
+    Finding second;              // zweitwichtigster, damit er nicht hinter dem ersten verschwindet
     int active = 0;              // Anzahl aktiver Befunde
     Load load = Load::Normal;
     int64_t loadSince = 0;
-    bool sensorLoss = false;
+    bool sensorLoss = false;     // eine GPU, die dauerhaft fehlt, zählt nach kurzer Zeit nicht mehr als Ausfall
+    int64_t lossSince = -1;
     bool wantsGpuProof = false;  // Drosselverdacht: NVML soll ihn belegen oder ausräumen
 };
 
@@ -64,10 +66,11 @@ public:
     const Diagnosis& update(const Snapshot& s, const History& h);
     const Diagnosis& current() const { return result_; }
     const Finding* active(Rule r) const { return state_[static_cast<int>(r)].on ? &state_[static_cast<int>(r)].finding : nullptr; }
-    void reset();
+    void reset(int64_t slot);        // nach Pause oder Standby: nichts von vorher zählt weiter
+    void follow(const Moves& m);     // Befunde bleiben bei ihrem Gerät
 
 private:
-    struct State { bool on = false; int64_t trueSince = -1, falseSince = -1; Finding finding; };
+    struct State { bool on = false; int64_t trueSince = -1, falseSince = -1; int device = -1; Finding finding; };
 
     // Meldet erst, wenn `enter` durchgehend `enterSeconds` gilt, und nimmt erst zurück, wenn `stay`
     // durchgehend `leaveSeconds` nicht mehr gilt.
@@ -77,12 +80,16 @@ private:
     Thresholds limits_;
     State state_[static_cast<int>(Rule::Count)];
     Load candidate_ = Load::Normal;
-    int64_t candidateSince_ = -1;
+    int64_t candidateSince_ = -1, last_ = -1, movedAt_ = -1;
     Diagnosis result_;
 };
 
 // Höchste Auslastung aller Rechen- und Videoeinheiten der GPU.
 float gpuLoad(const Snapshot& s);
 float gpuLoad(const History& h, int seconds);
+
+// Womit eine Übertragungsrate zu vergleichen ist: mit der angegebenen Internetbandbreite, solange sie dazu passt.
+// Deutlich schnellere Übertragungen laufen im Heimnetz, dort gilt die Verbindung.
+double netLimit(double internetMbit, double linkMbit, float rate);
 
 } // namespace showme

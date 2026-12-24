@@ -6,6 +6,12 @@
 
 namespace showme {
 
+uint32_t nvidiaThrottle(unsigned long long reasons) {
+    const bool hot = reasons & (0x20 | 0x40), supply = reasons & 0x80;
+    return (reasons & 0x04 ? ThrottlePower : 0u) | (hot ? ThrottleThermal : 0u) | (supply ? ThrottleSupply : 0u) |
+           (reasons & 0x08 && !hot && !supply ? ThrottleUnclear : 0u);
+}
+
 struct Shared {
     volatile LONG sequence;     // ungerade, während geschrieben wird
     volatile LONG64 stampMs;    // GetTickCount64 der letzten vollständigen Messung
@@ -68,8 +74,7 @@ void readOnce(const Nvml& n, Nvml::Device d, NvidiaSample& s) {
     unsigned gen = 0, width = 0;
     if (n.gen && n.width && !n.gen(d, &gen) && !n.width(d, &width)) { s.gen = gen; s.width = width; s.valid |= NvidiaSample::kLink; }
     if (n.reasons && !n.reasons(d, &reasons)) {
-        s.throttle = (reasons & 0x04 ? ThrottlePower : 0u) | (reasons & (0x20 | 0x40) ? ThrottleThermal : 0u) |
-                     (reasons & (0x08 | 0x80) ? ThrottleHardware : 0u);
+        s.throttle = nvidiaThrottle(reasons);
         s.valid |= NvidiaSample::kThrottle;
     }
     // NVML misst den PCIe-Durchsatz nur über je 20 ms. Mehrere Stichproben je Sekunde glätten das.

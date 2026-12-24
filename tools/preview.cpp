@@ -29,7 +29,7 @@ void fillScene(ViewData& v, Scene scene) {
     wcscpy_s(s.cpu.name, L"Beispiel-CPU"); s.cpu.logical = 12; s.cpu.physical = 6; s.cpu.baseMhz = 3700;
     s.cpu.load = s.cpu.clock = s.cpu.power = Avail::Ok;
     s.cpu.temperature = scene == Scene::Lost ? Avail::Off : Avail::Ok;
-    s.mem = {128, 49.8, 92, 160, Avail::Ok};
+    s.mem = {128, 49.8, 92, 160, Avail::Ok, L'C'};
     wcscpy_s(s.gpu.name, L"Beispiel-GPU"); s.gpu.vramGb = 16; s.gpu.powerLimitW = 320; s.gpu.tempLimitC = 84; s.gpu.maxClockMhz = 3000;
     s.gpu.pcieGen = s.gpu.pcieGenMax = 4; s.gpu.pcieWidth = 16; s.gpu.pcieTheoretical = 31.5f; s.gpu.pciePeak = 25.8f; s.gpu.computeSeparate = true;
     s.gpu.engines = s.gpu.vendor = scene == Scene::Lost ? Avail::Failed : Avail::Ok;
@@ -37,7 +37,7 @@ void fillScene(ViewData& v, Scene scene) {
     constexpr const wchar_t* letters[] = {L"C:", L"D:", L"E: F:"};
     for (int d = 0; d < 3; ++d) {
         DiskInfo& k = s.disk[d];
-        k.number = d; wcscpy_s(k.name, L"Beispiel-SSD 2TB"); wcscpy_s(k.letters, letters[d]); k.sizeGb = 2000; k.freeGb = 460 + 300 * d; k.ssd = k.nvme = d < 2;
+        k.id = static_cast<uint64_t>(d) + 1; k.number = d; wcscpy_s(k.name, L"Beispiel-SSD 2TB"); wcscpy_s(k.letters, letters[d]); k.sizeGb = 2000; k.freeGb = 460 + 300 * d; k.ssd = k.nvme = d < 2;
         k.tempC = d < 2 ? 52.f : kMissing; k.tempWarnC = 82; k.tempCritC = 85; k.wearPercent = 7; k.sparePercent = 100; k.theoreticalMBs = d < 2 ? 7877.f : kMissing;
         k.peakReadMBs = 5200; k.peakWriteMBs = 3100; k.io = k.health = Avail::Ok;
     }
@@ -81,6 +81,7 @@ void fillScene(ViewData& v, Scene scene) {
     v.d.load = full ? Load::Gpu : idle ? Load::Idle : Load::Normal;
     v.d.loadSince = 400;
     v.d.sensorLoss = scene == Scene::Lost;
+    if (scene == Scene::Lost) v.d.lossSince = 580;
     if (vram) v.d.finding = {.rule = Rule::VramFull, .severity = Severity::Warning, .evidence = Evidence::Likely, .since = 577, .value = 98, .before = 98, .after = 61};
     if (scene == Scene::Critical) v.d.finding = {.rule = Rule::MemoryExhausted, .severity = Severity::Critical, .evidence = Evidence::Confirmed, .since = 560, .value = 99};
     constexpr const wchar_t* names[] = {L"Cinema 4D.exe", L"AfterFX.exe", L"dwm.exe", L"explorer.exe", L"Beispiel mit einem sehr langen Namen.exe"};
@@ -127,17 +128,22 @@ int texts() {
             fits(hello.title, Style::Title, 340, -1);
             for (const Story::Line& l : hello.line) fits(l.text, Style::Body, 412, -1);
         }
-        for (int variant = 0; variant < 2 * 11 * 4; ++variant) {
+        for (int variant = 0; variant < 2 * 11 * 6; ++variant) {
             english = variant % 2;
             const int rule = variant / 2 % 11, kind = variant / 22;
             const auto data = std::make_unique<ViewData>();
             fillScene(*data, Scene::Full);
-            data->d.finding = {.rule = static_cast<Rule>(rule), .severity = Severity::Critical, .evidence = kind & 1 ? Evidence::Suspected : Evidence::Confirmed, .since = 480, .device = rule == 10 ? 0 : 2,
-                               .value = 98, .ramFull = kind > 1, .before = 2700, .after = 1980};
+            data->d.finding = {.rule = static_cast<Rule>(rule), .severity = Severity::Critical, .evidence = static_cast<Evidence>(kind % 3), .since = 480, .device = rule == 10 ? 0 : 2,
+                               .value = kind == 5 ? 0.f : 98.f, .ramFull = kind > 2, .before = 2700, .after = 1980};
             const Story story = describe(Reading(*data, {}));
             fits(story.title, Style::Title, 440 - 12 - canvas.textWidth(tr(L"1 Punkt = 2 s", L"1 dot = 2 s"), Style::Small), rule);
             for (const Story::Line& l : story.line) fits(l.text, Style::Body, 412, rule);
             fits(story.sentence, Style::Body, 686, rule);
+            // Derselbe Befund als zweiter hinter einem anderen
+            std::swap(data->d.finding, data->d.second);
+            data->d.finding = {.rule = Rule::MemoryPressure, .severity = Severity::Critical, .evidence = Evidence::Confirmed, .since = 480, .value = 98};
+            data->d.active = 4;
+            for (const Story::Line& l : describe(Reading(*data, {})).line) fits(l.text, Style::Body, 412, rule);
         }
     });
     printf("%d Texte, %d zu lang, der längste füllt %.0f %% seiner Zeile\n", seen, cut, widest * 100);

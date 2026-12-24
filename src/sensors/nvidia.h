@@ -31,6 +31,10 @@ private:
     struct Shared* shared_ = nullptr;
 };
 
+// Übersetzt die Drosselgründe von NVML. 0x08 heißt nur „Hardware bremst“ und steht auch bei Hitze (0x40) oder
+// Stromversorgung (0x80); erst ohne diese beiden ist der Grund wirklich unklar.
+uint32_t nvidiaThrottle(unsigned long long reasons);
+
 // Einstieg des Hilfsprozesses; liefert -1, wenn die Argumente keinen Hilfsprozess verlangen.
 int nvidiaHelperMain(int argc, wchar_t** argv);
 

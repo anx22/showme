@@ -24,7 +24,8 @@ public:
     ~ProcessScanner() { release(); }
 
     // Der erste Durchgang nach release() liefert nur Bestände, ab dem zweiten auch Raten.
-    bool scan(bool withGpu);
+    // GPU-Werte zählen nur für die Karte `gpu`; ist sie leer, für alle.
+    bool scan(const LUID& gpu);
     void release();
 
     const ProcessRow* rows() const { return arena_ ? arena_->rows : nullptr; }
@@ -49,7 +50,7 @@ private:
         ULONGLONG time, gpuTime;
         bool rates, gpuValid;
     };
-    void scanGpu();
+    void scanGpu(const LUID& gpu);
     Usage* usageFor(uint32_t pid, bool create);
 
     Arena* arena_ = nullptr;

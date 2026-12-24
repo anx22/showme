@@ -81,9 +81,10 @@ struct CpuInfo {
 struct MemInfo {
     double totalGb = 0, availableGb = 0, commitGb = 0, commitLimitGb = 0;
     Avail state = Avail::Pending;
+    wchar_t pageDrive = 0;              // Laufwerk der größten Auslagerungsdatei, 0 = keine
 };
 
-enum GpuThrottle : uint32_t { ThrottlePower = 1, ThrottleThermal = 2, ThrottleHardware = 4 };
+enum GpuThrottle : uint32_t { ThrottlePower = 1, ThrottleThermal = 2, ThrottleSupply = 4, ThrottleUnclear = 8 };
 
 struct GpuInfo {
     wchar_t name[64]{};
@@ -98,10 +99,11 @@ struct GpuInfo {
 };
 
 struct DiskInfo {
+    uint64_t id = 0;                    // bleibt gleich, auch wenn das Gerät an einen anderen Platz rückt
     int number = -1;
     wchar_t name[64]{};
     wchar_t letters[28]{};              // "C:", "D: E:"
-    double sizeGb = 0, freeGb = -1;     // freeGb < 0: kein Volume mit Buchstaben
+    double sizeGb = 0, freeGb = -1;     // GiB wie im Explorer; freeGb < 0: kein Volume mit Buchstaben
     bool ssd = false, nvme = false, removable = false;
     float tempC = kMissing, tempWarnC = kMissing, tempCritC = kMissing;
     float wearPercent = kMissing, sparePercent = kMissing;
@@ -122,6 +124,7 @@ struct NetInfo {
     float peakDown = kMissing, peakUp = kMissing;
     uint64_t errors = 0, discards = 0;  // seit Start von Show Me
     float errorsPerSec = 0, discardsPerSec = 0;
+    float packetsPerSec = kMissing;
     Avail state = Avail::Pending;
 };
 
@@ -141,6 +144,28 @@ struct Snapshot {
     float at(Metric m) const { return value[idx(m)]; }
     float at(int d, DiskMetric m) const { return value[idx(d, m)]; }
     float at(int n, NetMetric m) const { return value[idx(n, m)]; }
+};
+
+// Beim An- und Abstecken rücken Geräte auf andere Plätze. Sagt für jeden Platz in `now`, wo sein Gerät in `before` stand (-1: neu).
+struct Moves {
+    int disk[kMaxDisks], net[kMaxNets];
+    bool any = false;
+    Moves(const Snapshot& before, const Snapshot& now) {
+        for (int i = 0; i < kMaxDisks; ++i) {
+            disk[i] = -1;
+            for (int k = 0; i < now.diskCount && k < before.diskCount; ++k) if (before.disk[k].id == now.disk[i].id) disk[i] = k;
+            any |= disk[i] != (i < before.diskCount ? i : -1);
+        }
+        for (int i = 0; i < kMaxNets; ++i) {
+            net[i] = -1;
+            for (int k = 0; i < now.netCount && k < before.netCount; ++k) if (before.net[k].luid == now.net[i].luid) net[i] = k;
+            any |= net[i] != (i < before.netCount ? i : -1);
+        }
+    }
+    // Neuer Platz des Geräts, das vorher auf `old` stand, oder -1
+    static int find(const int* from, int count, int old) { for (int i = 0; i < count; ++i) if (old >= 0 && from[i] == old) return i; return -1; }
+    int diskNow(int old) const { return find(disk, kMaxDisks, old); }
+    int netNow(int old) const { return find(net, kMaxNets, old); }
 };
 
 } // namespace showme

@@ -38,15 +38,38 @@ float gpuLoad(const History& h, int seconds) {
     return v;
 }
 
-void Analyzer::reset() {
+double netLimit(double internetMbit, double linkMbit, float rate) {
+    return internetMbit > 0 && !over(rate, static_cast<float>(internetMbit * 1.25)) ? internetMbit : linkMbit;
+}
+
+void Analyzer::reset(int64_t slot) {
     for (State& s : state_) s = {};
     candidate_ = Load::Normal;
-    candidateSince_ = -1;
+    candidateSince_ = movedAt_ = -1;
     result_ = {};
+    result_.loadSince = slot;
+}
+
+void Analyzer::follow(const Moves& m) {
+    if (!m.any) return;
+    for (int i = 0; i < static_cast<int>(Rule::Count); ++i) {
+        const Rule r = static_cast<Rule>(i);
+        const bool net = r == Rule::NetErrors;
+        if (!net && r != Rule::DiskFailing && r != Rule::DiskHot && r != Rule::DiskSlow) continue;
+        State& st = state_[i];
+        if (st.device < 0) continue;
+        const int now = net ? m.netNow(st.device) : m.diskNow(st.device);
+        if (now < 0) st = {}; else st.device = st.finding.device = now;
+    }
 }
 
 void Analyzer::judge(Rule r, int64_t slot, bool enter, bool stay, int enterSeconds, int leaveSeconds, const Finding& f) {
     State& st = state_[static_cast<int>(r)];
+    if (enter && f.device != st.device) {
+        // Ein anderes Gerät ist betroffen: Seine Dauer beginnt jetzt.
+        if (st.on) st.finding.since = slot; else st.trueSince = -1;
+        st.device = f.device;
+    }
     if (!st.on) {
         if (!enter) { st.trueSince = -1; return; }
         if (st.trueSince < 0) st.trueSince = slot;
@@ -75,34 +98,44 @@ void Analyzer::judge(Rule r, int64_t slot, bool enter, bool stay, int enterSecon
 const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
     const int64_t t = s.slot;
     const Thresholds& L = limits_;
+    // Nach einer Lücke, etwa Standby, gilt nichts von vorher als durchgehend.
+    if (last_ >= 0 && t - last_ > 12) reset(t);
+    last_ = t;
     const float gpu5 = gpuLoad(h, 5), gpu10 = gpuLoad(h, 10);
 
     // --- Laufwerke -------------------------------------------------------------------------
     {
-        int failing = -1, hot = -1, slow = -1, slowStay = -1;
+        int failing = -1, hot = -1, slow = -1;
+        bool slowStay = false;
+        // Sind mehrere Laufwerke betroffen, bleibt der Befund beim zuerst gemeldeten.
+        auto pick = [&](int& chosen, Rule r, int d) { if (chosen < 0 || d == state_[static_cast<int>(r)].device) chosen = d; };
         for (int d = 0; d < s.diskCount; ++d) {
             const DiskInfo& k = s.disk[d];
             // Bit 1 (Temperatur) meldet DiskHot; die übrigen Bits betreffen Verschleiß und Zuverlässigkeit.
-            if (k.criticalWarning & ~0x02) failing = d;
-            if (has(k.tempC) && has(k.tempCritC) && k.tempC >= k.tempCritC) hot = d;
+            if (k.criticalWarning & ~0x02) pick(failing, Rule::DiskFailing, d);
+            if (has(k.tempC) && has(k.tempCritC) && k.tempC >= k.tempCritC) pick(hot, Rule::DiskHot, d);
             const float active = h.window(idx(d, DiskMetric::Active), 8).mean;
-            const float latency = h.window(idx(d, DiskMetric::Latency), 8).mean;
+            const History::Window access = h.window(idx(d, DiskMetric::Latency), 8);
+            const float latency = access.mean;
+            // Aufträge stehen an, aber acht Sekunden lang wird keiner fertig.
+            const bool stuck = over(active, 95) && access.count >= 8 && access.max == 0 && over(h.window(idx(d, DiskMetric::Queue), 8).min, 1);
             const float rate = h.window(idx(d, DiskMetric::Read), 8).mean + h.window(idx(d, DiskMetric::Write), 8).mean;
             const float limit = k.ssd ? L.diskLatencySsdMs : L.diskLatencyHddMs;
             // „Geringer Durchsatz“ ist relativ: eine SSD unter 100 MB/s oder eine Festplatte unter 20 MB/s.
             const float weak = k.ssd ? 100.f : 20.f;
-            if (over(active, 95) && over(latency, limit) && under(rate, weak)) slow = d;
-            if (over(active, 80) && over(latency, limit * 0.6f)) slowStay = d;
+            if (stuck || (over(active, 95) && over(latency, limit) && under(rate, weak))) pick(slow, Rule::DiskSlow, d);
+            if (d == state_[static_cast<int>(Rule::DiskSlow)].device) slowStay = stuck || (over(active, 80) && over(latency, limit * 0.6f));
         }
         Finding f{.severity = Severity::Critical, .evidence = Evidence::Confirmed, .device = failing};
         judge(Rule::DiskFailing, t, failing >= 0, false, 0, 0, f);
         f.device = hot;
         if (hot >= 0) f.value = s.disk[hot].tempC;
         judge(Rule::DiskHot, t, hot >= 0, false, 0, 60, f);
-        const int d = slow >= 0 ? slow : slowStay;
+        const State& known = state_[static_cast<int>(Rule::DiskSlow)];
+        const int d = known.on && slowStay ? known.device : slow;
         f = {.severity = Severity::Warning, .evidence = Evidence::Confirmed, .device = d};
         if (d >= 0) f.value = h.window(idx(d, DiskMetric::Latency), 8).mean;
-        judge(Rule::DiskSlow, t, slow >= 0, slowStay >= 0 && slowStay == state_[static_cast<int>(Rule::DiskSlow)].finding.device, 5, 10, f);
+        judge(Rule::DiskSlow, t, slow >= 0, slowStay, 5, 10, f);
     }
 
     // --- Arbeitsspeicher -------------------------------------------------------------------
@@ -131,8 +164,10 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
         Finding f{.severity = Severity::Warning, .evidence = slower ? Evidence::Confirmed : Evidence::Likely,
                   .value = temp, .before = past.max, .after = clock};
         judge(Rule::GpuThermal, t, (why & ThrottleThermal) != 0, (why & ThrottleThermal) != 0, 5, 15, f);
-        f.severity = Severity::Critical;
-        judge(Rule::GpuHardware, t, (why & ThrottleHardware) != 0 && over(gpu5, 20), (why & ThrottleHardware) != 0, 3, 15, f);
+        const bool supply = (why & ThrottleSupply) != 0, unclear = (why & ThrottleUnclear) != 0;
+        f.severity = supply ? Severity::Critical : Severity::Warning;
+        f.evidence = supply ? Evidence::Confirmed : Evidence::Likely;
+        judge(Rule::GpuHardware, t, (supply || (unclear && slower)) && over(gpu5, 20), supply || unclear, supply ? 3 : 5, 15, f);
         const float hotAt = has(s.gpu.tempLimitC) ? std::min(L.gpuHotC, s.gpu.tempLimitC - 3) : L.gpuHotC;
         result_.wantsGpuProof = over(mean(h, Metric::GpuTemp, 5), hotAt);
 
@@ -149,6 +184,10 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
         const float shared = s.at(Metric::GpuSharedGb), sharedThen = h.at(idx(Metric::GpuSharedGb), 60);
         const bool spilling = has(shared) && has(sharedThen) && shared - sharedThen >= 0.5f;
         const bool moving = pcie || over(copy, 10) || spilling;
+        if (moving) movedAt_ = t;
+        // Rechnet die GPU voll, wartet sie nicht. Voller Speicher allein ist kein Engpass, dafür müssen Daten wandern.
+        // Grafik im Prozessor hat oft nur einen kleinen eigenen Speicher, der im Alltag voll ist.
+        const bool waits = under(gpu10, 90) && s.gpu.vramGb >= 2, recent = movedAt_ >= 0 && t - movedAt_ <= 45;
         Finding f{.severity = Severity::Warning, .evidence = pcie || spilling ? Evidence::Likely : Evidence::Suspected, .value = vram};
         const State& st = state_[static_cast<int>(Rule::VramFull)];
         const int64_t began = st.on ? st.finding.since : st.trueSince;
@@ -158,39 +197,53 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
         f.before = kMissing;
         for (Metric m : kGpuUnits) f.before = larger(f.before, meanBefore(h, m, age + 3, 20));
         if (!has(f.before) || !has(f.after) || f.before - f.after < 10) f.before = kMissing;  // keine belegte Folge
-        judge(Rule::VramFull, t, over(vram, L.vramPercent) && moving && over(gpu10, 5), over(vram, L.vramPercent - 3), 5, 10, f);
+        judge(Rule::VramFull, t, over(vram, L.vramPercent) && moving && waits && over(gpu10, 5), over(vram, L.vramPercent - 3) && recent && waits, 5, 10, f);
     }
 
     // --- Einzelkern ------------------------------------------------------------------------
     {
         const float core = mean(h, Metric::CpuMaxCore, 10), total = mean(h, Metric::CpuTotal, 10);
+        // Nur Zeichnen und Rechnen zählen: Wer ein Video ansieht oder aufnimmt, wartet auf nichts.
+        const float render = larger(mean(h, Metric::Gpu3D, 10), mean(h, Metric::GpuCompute, 10));
         // Unter 15 % GPU-Last wartet niemand auf die GPU, dann ist ein voller Kern einfach Arbeit.
-        const bool waits = over(gpu10, 15) && under(gpu10, 75);
-        judge(Rule::CpuSingleCore, t, over(core, 95) && under(total, 60) && waits, over(core, 88) && under(gpu10, 82) && under(total, 70), 10, 10,
-              {.severity = Severity::Warning, .evidence = Evidence::Suspected, .value = core, .after = gpu10});
+        const bool waits = over(render, 15) && under(render, 75) && under(gpu10, 90);
+        judge(Rule::CpuSingleCore, t, over(core, 95) && under(total, 80) && waits, over(core, 88) && over(render, 10) && under(render, 82) && under(total, 85), 10, 10,
+              {.severity = Severity::Warning, .evidence = Evidence::Suspected, .value = core, .after = render});
     }
 
     // --- Netz ------------------------------------------------------------------------------
     {
+        // Mindestens zehn je Sekunde und ein Tausendstel aller Pakete, ab da werden Übertragungen spürbar langsamer.
+        // Verwerfungen gehören bei hoher Last teils zum Normalbetrieb, deshalb belegen nur Fehler den Verlust.
+        auto many = [](const NetInfo& n, float v) { return v >= 10 && (!has(n.packetsPerSec) || v >= n.packetsPerSec * 0.001f); };
+        const int known = state_[static_cast<int>(Rule::NetErrors)].device;
         int bad = -1;
         for (int n = 0; n < s.netCount; ++n)
-            if (!s.net[n].tunnel && s.net[n].errorsPerSec + s.net[n].discardsPerSec >= 10) bad = n;
-        Finding f{.severity = Severity::Warning, .evidence = Evidence::Confirmed, .device = bad};
-        if (bad >= 0) f.value = s.net[bad].errorsPerSec + s.net[bad].discardsPerSec;
+            if (!s.net[n].tunnel && many(s.net[n], s.net[n].errorsPerSec + s.net[n].discardsPerSec) && (bad < 0 || n == known)) bad = n;
+        Finding f{.severity = Severity::Warning, .evidence = Evidence::Likely, .device = bad};
+        if (bad >= 0) {
+            f.value = s.net[bad].errorsPerSec + s.net[bad].discardsPerSec;
+            if (many(s.net[bad], s.net[bad].errorsPerSec)) f.evidence = Evidence::Confirmed;
+        }
         judge(Rule::NetErrors, t, bad >= 0, false, 5, 20, f);
     }
 
     judgeLoad(s, h);
 
     // Reihenfolge der Regeln ist die Rangfolge; kritisch schlägt Warnung.
-    result_.finding = {};
+    result_.finding = result_.second = {};
     result_.active = 0;
     for (const State& st : state_) {
         if (!st.on) continue;
         ++result_.active;
-        if (st.finding.severity > result_.finding.severity) result_.finding = st.finding;
+        if (st.finding.severity > result_.finding.severity) { result_.second = result_.finding; result_.finding = st.finding; }
+        else if (st.finding.severity > result_.second.severity) result_.second = st.finding;
     }
-    result_.sensorLoss = s.cpu.load == Avail::Failed || s.gpu.engines == Avail::Failed || s.mem.state == Avail::Failed;
+    const bool core = s.cpu.load == Avail::Failed || s.mem.state == Avail::Failed;
+    if (core || s.gpu.engines == Avail::Failed) { if (result_.lossSince < 0) result_.lossSince = t; }
+    else if (s.gpu.engines == Avail::Ok) result_.lossSince = -1;
+    // Ohne lesbare GPU, etwa in einer virtuellen Maschine, sollen die übrigen Aussagen nicht dauerhaft verdeckt sein.
+    result_.sensorLoss = core || (s.gpu.engines == Avail::Failed && t - result_.lossSince < 120);
     return result_;
 }
 
@@ -205,9 +258,8 @@ void Analyzer::judgeLoad(const Snapshot& s, const History& h) {
         for (int n = 0; n < s.netCount && now == Load::Normal; ++n) {
             if (s.net[n].tunnel) continue;
             const float limit = limits_.netPercent - (result_.load == Load::Net ? 10.f : 0.f);
-            const double down = limits_.internetDownMbit > 0 ? limits_.internetDownMbit : s.net[n].linkDown;
-            const double up = limits_.internetUpMbit > 0 ? limits_.internetUpMbit : s.net[n].linkUp;
             const float d = h.window(idx(n, NetMetric::Down), 8).mean, u = h.window(idx(n, NetMetric::Up), 8).mean;
+            const double down = netLimit(limits_.internetDownMbit, s.net[n].linkDown, d), up = netLimit(limits_.internetUpMbit, s.net[n].linkUp, u);
             if ((down > 0 && over(d, static_cast<float>(down * limit / 100))) || (up > 0 && over(u, static_cast<float>(up * limit / 100)))) now = Load::Net;
             busy |= (down > 0 && over(d, static_cast<float>(down * 0.25))) || (up > 0 && over(u, static_cast<float>(up * 0.25)));
         }

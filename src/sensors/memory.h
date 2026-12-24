@@ -10,6 +10,7 @@ public:
 private:
     ULONG prevReads_ = 0, prevWrites_ = 0;
     ULONGLONG prevTime_ = 0;
+    bool pageFileKnown_ = false;
 };
 
 } // namespace showme

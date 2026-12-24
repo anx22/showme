@@ -46,8 +46,10 @@ public:
     float diskWrite(int age) const;
     float netDown(int age) const;                   // % der Leitung
     float netUp(int age) const;
-    double netCapacity(bool down) const;            // Mbit/s
 
+private:
+    float netShare(NetMetric m, int age) const;
+public:
     const DiskInfo* diskInfo() const { return f.disk < 0 ? nullptr : &v.s.disk[f.disk]; }
     const NetInfo* netInfo() const { return f.net < 0 ? nullptr : &v.s.net[f.net]; }
 
@@ -85,6 +87,7 @@ struct Story {
     Resource cause = Resource::Count, affected = Resource::Count;  // Count = keine
     int causeAge = -1;                              // Sekunden seit Beginn
 };
+Text headline(const Snapshot& s, const Finding& f);  // nur der Befund
 Text headline(const Snapshot& s, const Diagnosis& d);
 Story describe(const Reading& r);
 Story welcome();                                    // Hinweis beim allerersten Start

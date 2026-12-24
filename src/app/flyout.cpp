@@ -109,6 +109,13 @@ void Flyout::applyFrame() {
 
 void Flyout::copyData() {
     sampler_.read([&](const Snapshot& s, const History& h, const Analyzer& a, const ProcessScanner& p) {
+        const Moves moves(data_->s, s);
+        if (moves.any) {
+            // Die Auswahl gilt dem Gerät, nicht dem Platz. Ist es weg, wählt Show Me wieder selbst.
+            Focus& f = state_.focus;
+            if ((f.disk = moves.diskNow(f.disk)) < 0) state_.pinnedDisk = false;
+            if ((f.net = moves.netNow(f.net)) < 0) state_.pinnedNet = false;
+        }
         data_->s = s;
         data_->h = h;
         data_->d = a.current();

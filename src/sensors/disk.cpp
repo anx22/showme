@@ -12,6 +12,8 @@ namespace showme {
 
 namespace {
 
+constexpr double kGib = 1024.0 * 1024 * 1024;  // Größen wie im Explorer
+
 Handle openDisk(int number) {
     wchar_t path[40];
     swprintf_s(path, L"\\\\.\\PhysicalDrive%d", number);
@@ -107,7 +109,7 @@ void DiskSensor::scan(Snapshot& s) {
         DISK_GEOMETRY_EX geo{};
         DWORD got = 0;
         if (DeviceIoControl(h.get(), IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, nullptr, 0, &geo, sizeof(geo), &got, nullptr))
-            d.sizeGb = static_cast<double>(geo.DiskSize.QuadPart) / 1e9;
+            d.sizeGb = static_cast<double>(geo.DiskSize.QuadPart) / kGib;
         if (d.nvme) d.theoreticalMBs = pcieLinkRate(static_cast<DWORD>(n));
         d.health = d.ssd ? Avail::Pending : Avail::Unsupported;
         found[count++] = d;
@@ -150,6 +152,7 @@ void DiskSensor::scan(Snapshot& s) {
         }
         next[i].number = found[i].number;
         next[i].serial = serials[i];
+        found[i].id = serials[i] ^ (static_cast<ULONGLONG>(found[i].number) + 1) * 0x9E3779B97F4A7C15ull;
     }
     for (int i = 0; i < kMaxDisks; ++i) {
         state_[i] = std::move(next[i]);
@@ -203,10 +206,17 @@ void DiskSensor::sample(Snapshot& s) {
     }
 }
 
+bool DiskSensor::nearlyHot(const Snapshot& s) {
+    for (int i = 0; i < s.diskCount; ++i)
+        if (has(s.disk[i].tempC) && has(s.disk[i].tempCritC) && s.disk[i].tempC >= s.disk[i].tempCritC - 10) return true;
+    return false;
+}
+
 void DiskSensor::sampleHealth(Snapshot& s) {
     for (int i = 0; i < s.diskCount; ++i) {
         DiskInfo& d = s.disk[i];
         if (!d.ssd) continue;
+        d.tempC = kMissing;  // scheitert das Lesen, gilt der alte Wert nicht weiter
         const Handle h = openDisk(d.number);
         if (!h) continue;
         bool any = false;
@@ -258,7 +268,7 @@ void DiskSensor::sampleFreeSpace(Snapshot& s) {
             if (p[1] != L':') continue;
             const wchar_t root[] = {*p, L':', L'\\', 0};
             ULARGE_INTEGER avail{};
-            if (GetDiskFreeSpaceExW(root, nullptr, nullptr, &avail)) sum = std::max(sum, 0.0) + static_cast<double>(avail.QuadPart) / 1e9;
+            if (GetDiskFreeSpaceExW(root, nullptr, nullptr, &avail)) sum = std::max(sum, 0.0) + static_cast<double>(avail.QuadPart) / kGib;
         }
         d.freeGb = sum;
     }

@@ -43,7 +43,7 @@ void ProcessScanner::release() {
     bufferBytes_ = 0;
 }
 
-bool ProcessScanner::scan(bool withGpu) {
+bool ProcessScanner::scan(const LUID& gpu) {
     if (!arena_) arena_ = static_cast<Arena*>(VirtualAlloc(nullptr, sizeof(Arena), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
     if (!arena_) return false;
     for (int attempt = 0;; ++attempt) {
@@ -57,8 +57,7 @@ bool ProcessScanner::scan(bool withGpu) {
         bufferBytes_ = buffer_ ? want : 0;
         if (!buffer_) return false;
     }
-    if (withGpu) scanGpu();
-    else arena_->gpuValid = false;
+    scanGpu(gpu);
 
     Arena& a = *arena_;
     const ULONGLONG t = now100ns();
@@ -136,7 +135,7 @@ ProcessScanner::Usage* ProcessScanner::usageFor(uint32_t pid, bool create) {
     return &a.usage[a.usageCount++];
 }
 
-void ProcessScanner::scanGpu() {
+void ProcessScanner::scanGpu(const LUID& gpu) {
     Arena& a = *arena_;
     a.usageCount = 0;
     a.gpuValid = false;
@@ -144,6 +143,7 @@ void ProcessScanner::scanGpu() {
     if (!memory_.isOpen()) memory_.open(perfset::kGpuProcessMemory, PERF_WILDCARD_COUNTER, L"*", 128 << 10);
     if (!engines_.read() || !memory_.read()) return;
 
+    auto other = [&](unsigned hi, unsigned lo) { return (gpu.LowPart || gpu.HighPart) && (hi != static_cast<unsigned>(gpu.HighPart) || lo != gpu.LowPart); };
     const int old = a.side, cur = 1 - a.side;
     const ULONGLONG t = now100ns();
     const double span = a.gpuTime ? static_cast<double>(t - a.gpuTime) : 0;
@@ -151,7 +151,7 @@ void ProcessScanner::scanGpu() {
     engines_.each([&](ULONG, const wchar_t* name, ULONGLONG running) {
         // pid_1234_luid_0x00000000_0x00014DAD_phys_0_eng_3_engtype_Copy
         unsigned pid = 0, hi = 0, lo = 0, phys = 0, eng = 0;
-        if (swscanf_s(name, L"pid_%u_luid_0x%x_0x%x_phys_%u_eng_%u", &pid, &hi, &lo, &phys, &eng) != 5 || n == kMaxEngines) return;
+        if (swscanf_s(name, L"pid_%u_luid_0x%x_0x%x_phys_%u_eng_%u", &pid, &hi, &lo, &phys, &eng) != 5 || n == kMaxEngines || other(hi, lo)) return;
         const ULONGLONG key = static_cast<ULONGLONG>(pid) << 32 | (static_cast<ULONGLONG>(lo) & 0xFFFFFF) << 8 | (phys & 3) << 6 | (eng & 63);
         a.gpuPrev[cur][n++] = {key, running};
         const GpuPrev* before = lookup(a.gpuPrev[old], a.gpuCount[old], key, [](const GpuPrev& v) { return v.key; });
@@ -165,8 +165,8 @@ void ProcessScanner::scanGpu() {
 
     constexpr double kGib = 1024.0 * 1024 * 1024;
     memory_.each([&](ULONG id, const wchar_t* name, ULONGLONG v) {
-        unsigned pid = 0;
-        if ((id != 4 && id != 5) || !v || swscanf_s(name, L"pid_%u_", &pid) != 1) return;
+        unsigned pid = 0, hi = 0, lo = 0;
+        if ((id != 4 && id != 5) || !v || swscanf_s(name, L"pid_%u_luid_0x%x_0x%x", &pid, &hi, &lo) != 3 || other(hi, lo)) return;
         if (Usage* u = usageFor(pid, true)) (id == 4 ? u->vram : u->shared) += static_cast<float>(static_cast<double>(v) / kGib);
     });
     a.gpuValid = true;

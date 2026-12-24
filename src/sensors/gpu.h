@@ -15,10 +15,12 @@ public:
     void vendorStart();         // NVML-Hilfsprozess anfordern
     void vendorStop() { nvidia_.stop(); wanted_ = false; }
     bool vendorWanted() const { return wanted_; }
+    const LUID& luid() const { return luid_; }
 
 private:
     bool attach(GpuInfo& info);
     void release();
+    void lost(GpuInfo& info);   // Adapter weg: nichts von ihm gilt weiter
     void sampleEngines(Snapshot& s, bool all);
     void sampleMemory(Snapshot& s);
     void sampleVendor(Snapshot& s);

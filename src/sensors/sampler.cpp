@@ -79,7 +79,8 @@ void Sampler::measure() {
     const int64_t slot = static_cast<int64_t>(GetTickCount64() / 1000) - origin_;
     if (slot <= lastSlot_) return;
     const bool visible = visible_;
-    if (InterlockedExchange(&rebase_, 0)) {
+    const bool fresh = InterlockedExchange(&rebase_, 0) != 0;
+    if (fresh) {
         cpu_.rebase(); memory_.rebase(); gpu_.rebase(); disk_.rebase(); network_.rebase();
     }
     if (InterlockedExchange(&devicesChanged_, 0)) disk_.requestScan();
@@ -101,13 +102,18 @@ void Sampler::measure() {
     network_.sample(work_);
     cpu_.samplePower(work_);  // wartet im Windows-Treiber oft 10 bis 100 ms, deshalb nach allen anderen
     if (visible) DiskSensor::sampleFreeSpace(work_);
-    if (slot - lastHealth_ >= (visible ? 30 : 600)) { disk_.sampleHealth(work_); lastHealth_ = slot; }
+    // Nähert sich ein Laufwerk seiner Grenze, wird auch im Hintergrund öfter nachgesehen.
+    if (slot - lastHealth_ >= (visible || DiskSensor::nearlyHot(work_) ? 30 : 600)) { disk_.sampleHealth(work_); lastHealth_ = slot; }
 
     const int covers = lastSlot_ >= 0 && slot - lastSlot_ <= 12 ? static_cast<int>(slot - lastSlot_) : 1;
     lastSlot_ = slot;
 
     AcquireSRWLockExclusive(&lock_);
     if (InterlockedExchange(&reconfigure_, 0)) analyzer_.configure(pending_);
+    const Moves moves(snapshot_, work_);
+    history_.follow(moves);
+    analyzer_.follow(moves);
+    if (fresh) analyzer_.reset(slot);
     snapshot_ = work_;
     history_.push(slot, covers, work_.value);
     if (has(snapshot_.at(Metric::CpuTotal))) history_.pushCores(slot, covers, snapshot_.cpu.core, snapshot_.cpu.logical);
@@ -116,7 +122,7 @@ void Sampler::measure() {
     // Verursacher: bei offenem Fenster alle zwei Sekunden; bei einem Befund zwei schnelle Durchgänge, dann halbminütlich.
     if (visible || finding) {
         const int every = visible ? 2 : processPasses_ < 2 ? 1 : 30;
-        if (slot - lastProcess_ >= every && processes_.scan(true)) { lastProcess_ = slot; ++processPasses_; }
+        if (slot - lastProcess_ >= every && processes_.scan(gpu_.luid())) { lastProcess_ = slot; ++processPasses_; }
     } else if (processPasses_) {
         processes_.release();
         processPasses_ = 0;

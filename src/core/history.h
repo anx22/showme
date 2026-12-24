@@ -20,8 +20,8 @@ public:
     float atSlot(int metric, int64_t slot) const;
     int64_t newest() const { return newest_; }
 
-    // Verwirft den Verlauf einer Größe, etwa wenn ein Platz an ein anderes Gerät geht.
-    void forget(int metric);
+    // Verläufe ziehen mit ihrem Gerät um; neue Geräte beginnen leer.
+    void follow(const Moves& m);
 
     struct Window { float mean = kMissing, min = kMissing, max = kMissing; int count = 0; };
     Window window(int metric, int seconds) const;

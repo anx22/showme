@@ -110,15 +110,15 @@ int costs(int rounds) {
     cost("Netz", rounds, [&] { r.net.sample(s); });
     cost("Durchgang (Tray)", rounds, [&] { r.sample(false); });
     static ProcessScanner p;
-    cost("Prozesse mit GPU", std::min(rounds, 20), [&] { p.scan(true); });
+    cost("Prozesse mit GPU", std::min(rounds, 20), [&] { p.scan({}); });
     return 0;
 }
 
 int top(bool names) {
     static ProcessScanner p;
-    if (!p.scan(true)) { printf("Abfrage fehlgeschlagen\n"); return 1; }
+    if (!p.scan({})) { printf("Abfrage fehlgeschlagen\n"); return 1; }
     Sleep(2000);
-    p.scan(true);
+    p.scan({});
     using By = ProcessScanner::By;
     constexpr struct { By by; const char* n; } kinds[] = {{By::Cpu, "CPU"}, {By::Memory, "RAM"}, {By::Io, "E/A"}, {By::Gpu, "GPU"}, {By::Vram, "VRAM"}};
     printf("%d Namen\n", p.count());

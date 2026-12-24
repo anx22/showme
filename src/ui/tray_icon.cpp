@@ -110,10 +110,10 @@ float trayLoad(const Snapshot& s, Resource r, const Thresholds& limits) {
         case Resource::Net:
             for (int n = 0; n < s.netCount; ++n) {
                 if (s.net[n].tunnel) continue;
-                const double down = limits.internetDownMbit > 0 ? limits.internetDownMbit : s.net[n].linkDown;
-                const double send = limits.internetUpMbit > 0 ? limits.internetUpMbit : s.net[n].linkUp;
-                if (down > 0) up(static_cast<float>(100 * s.value[idx(n, NetMetric::Down)] / down));
-                if (send > 0) up(static_cast<float>(100 * s.value[idx(n, NetMetric::Up)] / send));
+                const float in = s.at(n, NetMetric::Down), out = s.at(n, NetMetric::Up);
+                const double down = netLimit(limits.internetDownMbit, s.net[n].linkDown, in), send = netLimit(limits.internetUpMbit, s.net[n].linkUp, out);
+                if (down > 0) up(static_cast<float>(std::min(100.0, 100 * in / down)));
+                if (send > 0) up(static_cast<float>(std::min(100.0, 100 * out / send)));
             }
             return best;
         default: return kMissing;

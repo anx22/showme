@@ -49,8 +49,19 @@ float History::atSlot(int metric, int64_t slot) const {
 
 float History::at(int metric, int age) const { return atSlot(metric, newest_ - age); }
 
-void History::forget(int metric) {
-    std::fill(std::begin(data_[metric]), std::end(data_[metric]), kMissing);
+void History::follow(const Moves& m) {
+    if (!m.any) return;
+    auto shift = [&](const int* from, int count, int base, int metrics) {
+        float old[kMaxDisks];
+        for (int k = 0; k < metrics; ++k)
+            for (int c = 0; c < kSeconds; ++c) {
+                for (int i = 0; i < count; ++i) old[i] = data_[base + i * metrics + k][c];
+                for (int i = 0; i < count; ++i) data_[base + i * metrics + k][c] = from[i] < 0 ? kMissing : old[from[i]];
+            }
+    };
+    static_assert(kMaxNets <= kMaxDisks);
+    shift(m.disk, kMaxDisks, kDiskBase, static_cast<int>(DiskMetric::Count));
+    shift(m.net, kMaxNets, kNetBase, static_cast<int>(NetMetric::Count));
 }
 
 History::Window History::window(int metric, int seconds) const {

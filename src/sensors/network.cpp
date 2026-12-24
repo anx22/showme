@@ -86,6 +86,7 @@ void NetworkSensor::sample(Snapshot& s) {
         }
         const ULONGLONG t = now100ns();
         const ULONGLONG errors = r.InErrors + r.OutErrors, discards = r.InDiscards + r.OutDiscards;
+        const ULONGLONG packets = r.InUcastPkts + r.InNUcastPkts + r.OutUcastPkts + r.OutNUcastPkts;
         // Manche virtuellen Adapter melden keine Geschwindigkeit; der Höchstwert von ULONG64 heißt „unbekannt“.
         n.linkDown = r.ReceiveLinkSpeed != ~0ull ? static_cast<double>(r.ReceiveLinkSpeed) / 1e6 : 0;
         n.linkUp = r.TransmitLinkSpeed != ~0ull ? static_cast<double>(r.TransmitLinkSpeed) / 1e6 : 0;
@@ -97,6 +98,7 @@ void NetworkSensor::sample(Snapshot& s) {
             s.value[idx(i, NetMetric::Up)] = up;
             n.errorsPerSec = static_cast<float>(static_cast<double>(errors - st.errors) / seconds);
             n.discardsPerSec = static_cast<float>(static_cast<double>(discards - st.discards) / seconds);
+            n.packetsPerSec = packets >= st.packets ? static_cast<float>(static_cast<double>(packets - st.packets) / seconds) : kMissing;
             s.value[idx(i, NetMetric::Errors)] = n.errorsPerSec + n.discardsPerSec;
             n.errors = errors - st.errorsBase;
             n.discards = discards - st.discardsBase;
@@ -108,7 +110,7 @@ void NetworkSensor::sample(Snapshot& s) {
             st.discardsBase = discards;
         }
         st.in = r.InOctets; st.out = r.OutOctets;
-        st.errors = errors; st.discards = discards;
+        st.errors = errors; st.discards = discards; st.packets = packets;
         st.time = t;
         st.primed = true;
     }

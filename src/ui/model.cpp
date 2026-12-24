@@ -85,14 +85,14 @@ float Reading::diskWrite(int age) const {
     return d ? share(disk(DiskMetric::Write, age), has(d->theoreticalMBs) ? d->theoreticalMBs : larger(d->peakReadMBs, d->peakWriteMBs)) : kMissing;
 }
 
-double Reading::netCapacity(bool down) const {
+float Reading::netShare(NetMetric m, int age) const {
     const NetInfo* n = netInfo();
-    if (!n) return 0;
-    const float own = down ? v.limits.internetDownMbit : v.limits.internetUpMbit;
-    return own > 0 ? own : down ? n->linkDown : n->linkUp;
+    const bool down = m == NetMetric::Down;
+    const float rate = net(m, age);
+    return n ? share(rate, netLimit(down ? v.limits.internetDownMbit : v.limits.internetUpMbit, down ? n->linkDown : n->linkUp, rate)) : kMissing;
 }
-float Reading::netDown(int age) const { return share(net(NetMetric::Down, age), netCapacity(true)); }
-float Reading::netUp(int age) const { return share(net(NetMetric::Up, age), netCapacity(false)); }
+float Reading::netDown(int age) const { return netShare(NetMetric::Down, age); }
+float Reading::netUp(int age) const { return netShare(NetMetric::Up, age); }
 
 // ---- Texte -----------------------------------------------------------------------------------
 
@@ -148,32 +148,39 @@ Text& sustained(Text& t, const wchar_t* what, float v, const Text& age) {
 
 } // namespace
 
-Text headline(const Snapshot& s, const Diagnosis& d) {
+Text headline(const Snapshot& s, const Finding& f) {
     Text t;
-    const Finding& f = d.finding;
+    // Was nur vermutet oder wahrscheinlich ist, heißt auch in der Überschrift so.
+    const bool guess = f.evidence == Evidence::Suspected, proven = f.evidence == Evidence::Confirmed;
     if (f.severity != Severity::None) {
         switch (f.rule) {
             case Rule::DiskFailing: return drive(s, f.device).add(tr(L" meldet einen Defekt", L" reports a fault"));
             case Rule::DiskHot: return drive(s, f.device).add(tr(L" ist zu heiß", L" is too hot"));
             case Rule::MemoryExhausted: return t.add(tr(L"Speicher fast erschöpft", L"Memory almost exhausted"));
             case Rule::GpuThermal: return t.add(tr(L"GPU zu heiß, der Takt sinkt", L"GPU too hot, clock is dropping"));
-            case Rule::GpuHardware: return t.add(tr(L"Hardware-Schutz senkt den GPU-Takt", L"Hardware protection lowers the GPU clock"));
+            case Rule::GpuHardware: return t.add(proven ? tr(L"Stromversorgung bremst die GPU", L"Power supply holds back the GPU") : tr(L"GPU senkt den Takt, Grund unklar", L"GPU lowers its clock, reason unclear"));
             case Rule::CpuLimited: return t.add(tr(L"CPU wird gebremst", L"CPU is being held back"));
-            case Rule::VramFull: return t.add(tr(L"VRAM voll, die GPU wartet auf Daten", L"VRAM full, the GPU waits for data"));
+            case Rule::VramFull: return t.add(guess ? tr(L"Vermutlich bremst voller VRAM", L"Full VRAM is probably the limit") : tr(L"VRAM voll, bremst wahrscheinlich", L"VRAM full, likely the limit"));
             case Rule::MemoryPressure: return t.add(f.ramFull ? tr(L"RAM voll, Windows lagert aus", L"RAM full, Windows is paging") : tr(L"Speicherzusage fast ausgeschöpft", L"Commit limit almost reached"));
             case Rule::DiskSlow: return drive(s, f.device).add(tr(L" kommt nicht hinterher", L" can't keep up"));
-            case Rule::CpuSingleCore: return t.add(tr(L"Ein CPU-Kern am Anschlag, die GPU wartet", L"One CPU core maxed out, the GPU waits"));
-            case Rule::NetErrors: return t.add(tr(L"Das Netzwerk verliert Pakete", L"The network is losing packets"));
+            case Rule::CpuSingleCore: return t.add(tr(L"Vermutlich bremst ein CPU-Kern", L"One CPU core is probably the limit"));
+            case Rule::NetErrors: return t.add(proven ? tr(L"Das Netzwerk verliert Pakete", L"The network is losing packets") : tr(L"Netzwerk verliert wohl Pakete", L"Network is likely losing packets"));
             default: break;
         }
     }
+    return t;
+}
+
+Text headline(const Snapshot& s, const Diagnosis& d) {
+    if (d.finding.severity != Severity::None) return headline(s, d.finding);
+    Text t;
     if (d.sensorLoss) return t.add(s.gpu.engines == Avail::Failed ? tr(L"GPU-Werte fehlen", L"GPU readings missing") : s.cpu.load == Avail::Failed ? tr(L"CPU-Werte fehlen", L"CPU readings missing") : tr(L"RAM-Werte fehlen", L"RAM readings missing"));
     switch (d.load) {
         case Load::Idle: return t.add(tr(L"System im Leerlauf", L"System idle"));
-        case Load::Gpu: return t.add(tr(L"GPU voll ausgelastet, kein Engpass", L"GPU fully used, no bottleneck"));
-        case Load::Cpu: return t.add(tr(L"CPU voll ausgelastet, kein Engpass", L"CPU fully used, no bottleneck"));
-        case Load::Net: return t.add(tr(L"Leitung voll genutzt, kein Engpass", L"Connection fully used, no bottleneck"));
-        case Load::Disk: return t.add(tr(L"Laufwerk voll beschäftigt, kein Engpass", L"Drive fully busy, no bottleneck"));
+        case Load::Gpu: return t.add(tr(L"GPU arbeitet am Limit", L"GPU is at its limit"));
+        case Load::Cpu: return t.add(tr(L"CPU arbeitet am Limit", L"CPU is at its limit"));
+        case Load::Net: return t.add(tr(L"Netzverbindung am Limit", L"Connection is at its limit"));
+        case Load::Disk: return t.add(tr(L"Laufwerk arbeitet am Limit", L"Drive is at its limit"));
         default: return t.add(tr(L"Kein Engpass", L"No bottleneck"));
     }
 }
@@ -235,7 +242,7 @@ Story describe(const Reading& r) {
         st.causeAge = static_cast<int>(std::max<int64_t>(0, v.h.newest() - f.since));
         const Text age = formatDuration(st.causeAge);
         const bool guess = f.evidence == Evidence::Suspected;
-        auto cause = [&](Icon icon) -> Text& { st.line[0].cause = !guess; Text& t = line(0, icon); if (guess) t.add(tr(L"Vermutlich ", L"Probably ")); return t; };
+        auto cause = [&](Icon icon) -> Text& { st.line[0].cause = !guess; return line(0, icon); };
         auto clockDrop = [&](int i) {
             Text& t = line(i, Icon::Clock);
             if (has(f.before) && has(f.after) && f.after < f.before) t.add(tr(L"Takt von ", L"Clock fell from ")).number(f.before, 0).add(tr(L" auf ", L" to ")).number(f.after, 0).add(kNb).add(tr(L"MHz gefallen", L"MHz"));
@@ -262,10 +269,16 @@ Story describe(const Reading& r) {
                 break;
             case Rule::GpuHardware:
                 st.affected = Resource::Gpu;
-                cause(Icon::Power).add(tr(L"Der Treiber meldet eine Schutzgrenze der Karte", L"The driver reports a protection limit of the card"));
+                if (f.evidence == Evidence::Confirmed) {
+                    cause(Icon::Power).add(tr(L"Der Treiber meldet eine Notbremse der Stromversorgung", L"The driver reports a power supply brake"));
+                    line(2, Icon::Warn).add(tr(L"Netzteil und Stromkabel der Karte prüfen", L"Check power supply and the card's power cables"));
+                    st.sentence.add(tr(L"Die Karte bekommt zu wenig oder schwankenden Strom. Netzteil und Kabel prüfen.", L"The card gets too little or unstable power. Check power supply and cables."));
+                } else {
+                    cause(Icon::Power).add(tr(L"Die Karte bremst sich, ohne einen Grund zu nennen", L"The card slows itself without giving a reason"));
+                    line(2, Icon::Warn).add(tr(L"Kühlung und Stromversorgung kommen infrage", L"Cooling or power supply may be involved"));
+                    st.sentence.add(tr(L"Die Karte schützt sich selbst. Der Treiber nennt weder Hitze noch Stromversorgung als Grund.", L"The card is protecting itself. The driver names neither heat nor power supply as the reason."));
+                }
                 clockDrop(1);
-                line(2, Icon::Warn).add(tr(L"Stromversorgung und Kühlung prüfen", L"Check power supply and cooling"));
-                st.sentence.add(tr(L"Die Karte schützt sich selbst. Stromversorgung und Kühlung prüfen.", L"The card is protecting itself. Check power supply and cooling."));
                 break;
             case Rule::CpuLimited:
                 sustained(cause(Icon::Cpu), tr(L"Leistungsgrenze", L"Performance limit"), f.value, age);
@@ -275,7 +288,7 @@ Story describe(const Reading& r) {
                 break;
             case Rule::CpuSingleCore:
                 st.affected = Resource::Gpu;
-                percent(cause(Icon::Cpu).add(tr(L"bremst ein Kern mit ", L"one core is the limit at ")), f.value);
+                percent(cause(Icon::Cpu).add(tr(L"Ein Kern ist ausgelastet mit ", L"One core is busy at ")), f.value);
                 percent(line(1, Icon::Gpu).add(tr(L"GPU nur zu ", L"GPU only ")), f.after).add(tr(L" ausgelastet", L" busy"));
                 consumer(2, By::Cpu);
                 st.sentence.add(tr(L"Diese Arbeit lässt sich vermutlich nicht auf mehr Kerne verteilen. Höherer Kerntakt hilft, mehr Kerne nicht.", L"This work probably can't be spread over more cores. A higher core clock helps, more cores don't."));
@@ -295,6 +308,12 @@ Story describe(const Reading& r) {
                 break;
             case Rule::DiskSlow:
                 cause(Icon::Disk).add(tr(L"Seit ", L"Busy for ")).add(age.c_str()).add(tr(L" durchgehend beschäftigt", L" without a break"));
+                if (!(f.value > 0)) {
+                    line(1, Icon::Clock).add(tr(L"Zurzeit wird kein Zugriff fertig", L"No access is completing at the moment"));
+                    line(2, Icon::Warn).add(tr(L"Kabel und Laufwerk prüfen", L"Check cable and drive"));
+                    st.sentence.add(tr(L"Aufträge warten, aber das Laufwerk antwortet nicht. Kabel und Laufwerk prüfen.", L"Requests are waiting but the drive doesn't answer. Check cable and drive."));
+                    break;
+                }
                 line(1, Icon::Clock).add(tr(L"Ein Zugriff dauert ", L"One access takes ")).number(f.value, 0).add(kNb).add(L"ms");
                 consumer(2, By::Io);
                 st.sentence.add(tr(L"Viele kleine Zugriffe lasten das Laufwerk aus, obwohl wenig Daten fließen.", L"Many small accesses keep the drive busy although little data flows."));
@@ -320,15 +339,19 @@ Story describe(const Reading& r) {
             default: break;
         }
         if (!st.sentence.size()) st.sentence = st.line[0].text;
+        if (v.d.active > 1) {
+            // Der wichtigste Befund darf die übrigen nicht verschweigen.
+            Text& more = line(2, Icon::Warn);
+            more = {};
+            more.add(tr(L"Außerdem: ", L"Also: ")).add(headline(s, v.d.second).c_str());
+            if (v.d.active > 2) more.add(L" (+").number(v.d.active - 2, 0).add(L")");
+        }
         return st;
     }
 
     if (v.d.sensorLoss) {
         const bool gpu = s.gpu.engines == Avail::Failed, cpu = s.cpu.load == Avail::Failed;
-        const Metric m = gpu ? Metric::Gpu3D : cpu ? Metric::CpuTotal : Metric::MemUsed;
-        int age = 0;
-        while (age < History::kSeconds - 1 && !has(v.h.at(idx(m), age))) ++age;
-        st.title.add(tr(L" seit ", L" for ")).add(formatDuration(age).c_str());
+        st.title.add(tr(L" seit ", L" for ")).add(formatDuration(static_cast<int>(std::max<int64_t>(0, v.h.newest() - v.d.lossSince))).c_str());
         line(0, Icon::Warn).add(gpu ? tr(L"Der Grafiktreiber antwortet nicht", L"The graphics driver isn't responding") : tr(L"Windows liefert diese Werte nicht", L"Windows isn't providing these readings"));
         line(1, Icon::Gpu).add(gpu ? tr(L"Betroffen: GPU, VRAM und PCIe", L"Affected: GPU, VRAM and PCIe") : cpu ? tr(L"Betroffen: CPU", L"Affected: CPU") : tr(L"Betroffen: RAM", L"Affected: RAM"));
         if (!gpu) st.line[1].icon = cpu ? Icon::Cpu : Icon::Ram;
@@ -345,12 +368,13 @@ Story describe(const Reading& r) {
     };
     switch (v.d.load) {
         case Load::Gpu:
-            sustained(line(0, Icon::Gpu), L"GPU", r.gpu(), since);
+            line(0, Icon::Gpu).add(tr(L"Seit ", L"Fully busy for ")).add(since.c_str()).add(tr(L" voll ausgelastet", L""));
             freeVram(1); consumer(2, By::Gpu);
             break;
         case Load::Cpu:
-            sustained(line(0, Icon::Cpu), L"CPU", r.load(Resource::Cpu), since);
-            freeRam(1); consumer(2, By::Cpu);
+            line(0, Icon::Cpu).add(tr(L"Alle Kerne seit ", L"All cores busy for ")).add(since.c_str()).add(tr(L" ausgelastet", L""));
+            if (const float gpu = gpuLoad(v.h, 5); has(gpu) && gpu < 75) line(1, Icon::Gpu).add(tr(L"Die GPU hat noch Reserve", L"The GPU has headroom")); else freeRam(1);
+            consumer(2, By::Cpu);
             break;
         case Load::Net:
             line(0, Icon::Net).add(tr(L"Leitung seit ", L"Connection busy for ")).add(since.c_str()).add(tr(L" ausgelastet", L" busy"));
@@ -363,8 +387,10 @@ Story describe(const Reading& r) {
             consumer(2, By::Io);
             break;
         default:
-            percent(percent(line(0, Icon::Cpu).add(L"CPU "), r.load(Resource::Cpu)).add(L", GPU "), r.gpu());
-            freeRam(1); consumer(2, By::Cpu);
+            if (v.d.load == Load::Idle) line(0, Icon::Clock).add(tr(L"Seit ", L"Hardly any load for ")).add(since.c_str()).add(tr(L" kaum Last", L""));
+            else line(0, Icon::Clock).add(tr(L"Seit ", L"Nothing at its limit for ")).add(since.c_str()).add(tr(L" nichts am Limit", L""));
+            if (s.gpu.engines == Avail::Failed) line(1, Icon::Gpu).add(tr(L"Ohne GPU: Sie liefert keine Werte", L"Without the GPU: it provides no readings")); else freeRam(1);
+            consumer(2, By::Cpu);
             break;
     }
     st.sentence.add(st.line[0].text.c_str()).add(L". ").add(st.line[1].text.c_str()).add(L".");

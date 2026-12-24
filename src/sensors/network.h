@@ -16,7 +16,7 @@ private:
     void scan(Snapshot& s);
 
     struct State {
-        ULONGLONG in = 0, out = 0, errors = 0, discards = 0, time = 0;
+        ULONGLONG in = 0, out = 0, errors = 0, discards = 0, packets = 0, time = 0;
         ULONGLONG errorsBase = 0, discardsBase = 0;
         bool primed = false;
     };

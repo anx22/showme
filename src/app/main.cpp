@@ -81,6 +81,7 @@ public:
     }
 
 private:
+    struct Told { int64_t since; ULONGLONG at; };
     struct Slot { TrayPicture shown; HICON icon = nullptr; bool added = false; };
 
     static LRESULT CALLBACK procedure(HWND w, UINT m, WPARAM a, LPARAM b) {
@@ -152,6 +153,7 @@ private:
 
     void tray(UINT event, int x, int y) {
         switch (event) {
+            case NIN_BALLOONUSERCLICK: flyout_.open(Page::Quick); break;
             case NIN_SELECT: case NIN_KEYSELECT: {
                 // Die Eingabetaste meldet sich zweimal, die Leertaste einmal.
                 const ULONGLONG now = GetTickCount64();
@@ -229,12 +231,12 @@ private:
         float load[kResources];
         TrayState state = TrayState::Normal;
         Resource cause = Resource::Count;
-        Finding alarm{};
+        Finding alarm{}, second{};
         sampler_.read([&](const Snapshot& s, const History& h, const Analyzer& a, const ProcessScanner&) {
             const Diagnosis& d = a.current();
             if (h.newest() >= 0) main = dominant_.update(s, d, settings_.limits);
             for (int i = 0; i < kResources; ++i) load[i] = h.newest() < 0 ? kMissing : trayLoad(s, static_cast<Resource>(i), settings_.limits);
-            if (d.finding.severity != Severity::None) { cause = causeOf(d.finding.rule); alarm = d.finding; }
+            if (d.finding.severity != Severity::None) { cause = causeOf(d.finding.rule); alarm = d.finding; second = d.second; }
         });
         if (alarm.severity == Severity::Warning) state = TrayState::Warning;
         if (alarm.severity == Severity::Critical) state = TrayState::Critical;
@@ -251,7 +253,7 @@ private:
             if (settings_.extraIcons >> i & 1) show(slot_[i], 10 + static_cast<UINT>(i), size, r, load[i], stateOf(r), theme, add);
             else remove(slot_[i], 10 + static_cast<UINT>(i));
         }
-        if (alarm.severity == Severity::Critical && settings_.notify && state != TrayState::Paused) notify(alarm);
+        for (const Finding& f : {alarm, second}) if (f.severity == Severity::Critical && settings_.notify && state != TrayState::Paused) notify(f);
     }
 
     void show(Slot& s, UINT id, int size, Resource r, float percent, TrayState state, const Theme& theme, bool force) {
@@ -318,22 +320,26 @@ private:
         }
     }
 
-    // Eine Meldung je Befund und Gerät, dieselbe frühestens nach zehn Minuten wieder.
+    // Eine Meldung je Regel und Gerät, dieselbe frühestens nach zehn Minuten wieder.
     void notify(const Finding& f) {
-        const int key = static_cast<int>(f.rule) * 100 + f.device + 1;
         const ULONGLONG now = GetTickCount64();
-        if (key == toldKey_ && (f.since == toldSince_ || now - toldAt_ < 600000)) return;
+        const int device = std::clamp(f.device + 1, 0, kMaxDisks);
+        Told& told = told_[static_cast<int>(f.rule)][device];
+        if (told.at && (f.since == told.since || now - told.at < 600000)) return;
         if (!slot_[kResources].added) return;
+        // Bei Vollbild oder Präsentation verwirft Windows Meldungen. Dann wartet sie, bis sie jemand sehen kann.
+        QUERY_USER_NOTIFICATION_STATE user = QUNS_ACCEPTS_NOTIFICATIONS;
+        if (SUCCEEDED(SHQueryUserNotificationState(&user)) && user != QUNS_ACCEPTS_NOTIFICATIONS && user != QUNS_APP) return;
         Text title;
-        sampler_.read([&](const Snapshot& s, const History&, const Analyzer& a, const ProcessScanner&) { title = headline(s, a.current()); });
+        sampler_.read([&](const Snapshot& s, const History&, const Analyzer&, const ProcessScanner&) { title = headline(s, f); });
         NOTIFYICONDATAW d = base(kMain);
-        d.uFlags = NIF_INFO | NIF_REALTIME;
+        d.uFlags = NIF_INFO;
         d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME;
         const int px = GetSystemMetrics(SM_CXICON);
         d.hBalloonIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_CHIP + settings_.appIcon), IMAGE_ICON, px, px, 0));
         StringCchCopyW(d.szInfoTitle, std::size(d.szInfoTitle), title.c_str());
-        StringCchCopyW(d.szInfo, std::size(d.szInfo), tr(L"Ein Klick auf das Symbol zeigt Ursache und Folge.", L"Click the icon to see cause and effect."));
-        if (Shell_NotifyIconW(NIM_MODIFY, &d)) { toldKey_ = key; toldSince_ = f.since; toldAt_ = now; }
+        StringCchCopyW(d.szInfo, std::size(d.szInfo), tr(L"Klicken zeigt Ursache und Folge.", L"Click to see cause and effect."));
+        if (Shell_NotifyIconW(NIM_MODIFY, &d)) told = {f.since, now};
         if (d.hBalloonIcon) DestroyIcon(d.hBalloonIcon);
     }
 
@@ -345,9 +351,9 @@ private:
     Dominant dominant_;
     Slot slot_[kResources + 1];
     TrayPicture scratch_;
-    ULONGLONG tipAt_ = 0, toldAt_ = 0, keyAt_ = 0;
-    int toldKey_ = -1, trimIn_ = 0;
-    int64_t toldSince_ = -1;
+    ULONGLONG tipAt_ = 0, keyAt_ = 0;
+    int trimIn_ = 0;
+    Told told_[static_cast<int>(Rule::Count)][kMaxDisks + 1]{};
     bool tempBusy_ = false, tempOff_ = false;
 };
 

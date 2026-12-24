@@ -1,5 +1,7 @@
 #include "sensors/memory.h"
 #include <winternl.h>
+#include <psapi.h>
+#include <cwchar>
 
 namespace showme {
 
@@ -14,9 +16,24 @@ struct SystemPerformance {
     ULONG pageRead, pageReadIo, cacheRead, cacheIo;
     ULONG dirtyPagesWrite, dirtyWriteIo, mappedPagesWrite, mappedWriteIo;
 };
+
+// Name in der Form „\\??\\D:\\pagefile.sys“
+struct Largest { SIZE_T pages; wchar_t drive; };
+BOOL CALLBACK pageFile(void* context, ENUM_PAGE_FILE_INFORMATION* info, const wchar_t* name) {
+    auto& best = *static_cast<Largest*>(context);
+    const wchar_t* const colon = wcschr(name, L':');
+    if (colon && colon > name && info->TotalSize > best.pages) best = {info->TotalSize, colon[-1]};
+    return TRUE;
+}
 }
 
 void MemorySensor::sample(Snapshot& s) {
+    if (!pageFileKnown_) {
+        Largest best{};
+        K32EnumPageFilesW(pageFile, &best);
+        s.mem.pageDrive = best.drive;
+        pageFileKnown_ = true;
+    }
     alignas(8) BYTE raw[1024];
     ULONG got = 0;
     MEMORYSTATUSEX ms{.dwLength = sizeof(ms)};

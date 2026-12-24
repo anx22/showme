@@ -7,6 +7,7 @@
 #include "core/history.h"
 #include "core/settings.h"
 #include "sensors/cpu_temp.h"
+#include "sensors/nvidia.h"
 #include "ui/tray_icon.h"
 
 using namespace showme;
@@ -74,8 +75,29 @@ void history() {
     CHECK(h->core(1, 0) == 60 && !has(h->core(1, 1)));
     h->push(7000, 1, v);                            // Kernwerte fehlen: sie dürfen nicht als aktuell gelten
     CHECK(!has(h->core(1, 0)) && h->core(1, 1) == 60);
-    h->forget(0);
-    CHECK(!has(h->at(0, 0)) && has(h->at(1, 0)));
+}
+
+// Laufwerke A und B; C wird davor eingesteckt, dann verschwindet A. Jeder Verlauf bleibt bei seinem Gerät.
+void moving() {
+    auto h = std::make_unique<History>();
+    auto a = std::make_unique<Snapshot>(), b = std::make_unique<Snapshot>();
+    a->diskCount = 2; a->disk[0].id = 10; a->disk[1].id = 20; a->netCount = 1; a->net[0].luid = 7;
+    a->value[idx(0, DiskMetric::Read)] = 1; a->value[idx(1, DiskMetric::Read)] = 2; a->value[idx(0, NetMetric::Down)] = 3; a->at(Metric::CpuTotal) = 4;
+    h->push(1, 1, a->value);
+    CHECK(!Moves(*a, *a).any && !Moves(*b, *a).any);
+    *b = *a;
+    b->diskCount = 3; b->disk[0].id = 30; b->disk[1].id = 10; b->disk[2].id = 20;
+    Moves in(*a, *b);
+    h->follow(in);
+    CHECK(in.any && in.diskNow(0) == 1 && in.diskNow(1) == 2 && in.diskNow(-1) == -1 && in.netNow(0) == 0);
+    CHECK(!has(h->at(idx(0, DiskMetric::Read), 0)) && h->at(idx(1, DiskMetric::Read), 0) == 1 && h->at(idx(2, DiskMetric::Read), 0) == 2);
+    CHECK(h->at(idx(0, NetMetric::Down), 0) == 3 && h->at(idx(Metric::CpuTotal), 0) == 4);
+    *a = *b;
+    a->diskCount = 2; a->disk[0].id = 30; a->disk[1].id = 20; a->disk[2].id = 0; a->netCount = 0;
+    Moves out(*b, *a);
+    h->follow(out);
+    CHECK(out.diskNow(1) == -1 && out.diskNow(2) == 1 && out.netNow(0) == -1);
+    CHECK(h->at(idx(1, DiskMetric::Read), 0) == 2 && !has(h->at(idx(2, DiskMetric::Read), 0)) && !has(h->at(idx(0, NetMetric::Down), 0)));
 }
 
 // Speist einen erfundenen Verlauf ein. Nur hier im Test gibt es erfundene Werte.
@@ -89,14 +111,17 @@ struct Bench {
         s.at(Metric::CpuTotal) = 10; s.at(Metric::CpuMaxCore) = 20; s.at(Metric::CpuLimit) = 100;
         s.at(Metric::MemUsed) = 50; s.at(Metric::MemCommit) = 40; s.at(Metric::MemHardFaults) = 0; s.at(Metric::MemPageOut) = 0;
         s.at(Metric::Gpu3D) = 5; s.at(Metric::GpuCopy) = 0; s.at(Metric::GpuVram) = 30; s.at(Metric::GpuSharedGb) = 0.2f; s.at(Metric::GpuTemp) = 50;
+        s.gpu.vramGb = 16;
+        s.at(Metric::GpuCompute) = s.at(Metric::GpuEncode) = s.at(Metric::GpuDecode) = 0;
+        s.disk[0].id = 1; s.net[0].luid = 1;
         s.diskCount = 1; s.disk[0].ssd = true;
         disk(0, 0, 0);
         s.netCount = 1; s.net[0].linkDown = s.net[0].linkUp = 1000;
         s.value[idx(0, NetMetric::Down)] = 1; s.value[idx(0, NetMetric::Up)] = 1;
     }
-    void disk(float active, float rate, float latency) {
-        s.value[idx(0, DiskMetric::Active)] = active; s.value[idx(0, DiskMetric::Read)] = rate;
-        s.value[idx(0, DiskMetric::Write)] = 0; s.value[idx(0, DiskMetric::Latency)] = latency;
+    void disk(float active, float rate, float latency, int d = 0, float queue = 0) {
+        s.value[idx(d, DiskMetric::Active)] = active; s.value[idx(d, DiskMetric::Read)] = rate; s.value[idx(d, DiskMetric::Queue)] = queue;
+        s.value[idx(d, DiskMetric::Write)] = 0; s.value[idx(d, DiskMetric::Latency)] = latency;
     }
     const Diagnosis& run(int seconds) {
         for (int i = 0; i < seconds; ++i) { s.slot = ++t; h.push(t, 1, s.value); a.update(s, h); }
@@ -127,6 +152,21 @@ void rules() {
         b->s.at(Metric::GpuVram) = 80; b->run(8); CHECK(b->on(Rule::VramFull));
         b->run(5); CHECK(!b->on(Rule::VramFull));
     }
+    {   // Eine voll rechnende GPU wartet nicht, auch wenn der Speicher voll ist und Daten wandern
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::Gpu3D) = 99; b->s.at(Metric::GpuVram) = 96; b->s.at(Metric::GpuCopy) = 15;
+        CHECK(b->run(120).active == 0 && b->a.current().load == Load::Gpu);
+        b->s.at(Metric::Gpu3D) = 60; b->run(30); CHECK(b->on(Rule::VramFull));
+        b->s.at(Metric::Gpu3D) = 99; b->run(25); CHECK(!b->on(Rule::VramFull));
+    }
+    {   // Voller Speicher allein hält den Befund nicht: Es müssen weiter Daten wandern
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::Gpu3D) = 60; b->s.at(Metric::GpuVram) = 98; b->s.at(Metric::GpuCopy) = 40; b->run(20);
+        b->s.at(Metric::GpuCopy) = 0; b->run(40); CHECK(b->on(Rule::VramFull));
+        b->run(40); CHECK(!b->on(Rule::VramFull));
+    }
+    {   // Grafik im Prozessor: 512 MB eigener Speicher sind im Alltag voll
+        auto b = std::make_unique<Bench>(); b->s.gpu.vramGb = 0.5; b->s.at(Metric::Gpu3D) = 20; b->s.at(Metric::GpuVram) = 97; b->run(70);
+        b->s.at(Metric::GpuSharedGb) = 0.8f; CHECK(b->run(20).active == 0);
+    }
     {   // Gemessener PCIe-Verkehr hebt den Beleggrad
         auto b = std::make_unique<Bench>(); b->s.at(Metric::Gpu3D) = 60; b->s.at(Metric::GpuVram) = 98;
         b->s.gpu.pcieTheoretical = 31.5f; b->s.at(Metric::GpuPcieRx) = 20;
@@ -140,6 +180,56 @@ void rules() {
     }
     {   // Ein voller Kern bei ruhender GPU ist einfach Arbeit
         auto b = std::make_unique<Bench>(); b->s.at(Metric::CpuMaxCore) = 100; CHECK(b->run(120).active == 0);
+    }
+    {   // Video ansehen oder aufnehmen und nebenbei rechnen ist kein Engpass
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::CpuMaxCore) = 100; b->s.at(Metric::Gpu3D) = 3; b->s.at(Metric::GpuDecode) = 20; CHECK(b->run(60).active == 0);
+        b->s.at(Metric::GpuDecode) = 0; b->s.at(Metric::GpuEncode) = 60; CHECK(b->run(60).active == 0);
+    }
+    {   // Auch bei höherer Gesamtlast kann ein Kern bremsen, bei voller CPU nicht mehr
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::CpuMaxCore) = 100; b->s.at(Metric::CpuTotal) = 75; b->s.at(Metric::Gpu3D) = 40; b->run(20); CHECK(b->on(Rule::CpuSingleCore));
+        b->s.at(Metric::CpuTotal) = 100; b->run(30); CHECK(b->a.current().active == 0 && b->a.current().load == Load::Cpu);
+    }
+    {   // Standby: Was vorher war, zählt nicht als Dauer
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::MemCommit) = 93; b->run(2); b->t += 8 * 3600;
+        CHECK(b->run(1).active == 0);
+        const int64_t woke = b->t;
+        const Diagnosis& d = b->run(8);
+        CHECK(d.finding.rule == Rule::MemoryPressure && d.finding.since == woke);
+        b->t += 3600; CHECK(b->run(1).active == 0 && b->a.current().loadSince == b->t);
+        b->s.at(Metric::MemCommit) = 40; b->s.at(Metric::CpuTotal) = 95; b->run(10); b->t += 3600; b->run(10);
+        CHECK(b->a.current().load == Load::Cpu && b->t - b->a.current().loadSince < 10);
+    }
+    {   // Zwei langsame Laufwerke: Der Befund bleibt beim ersten, das zweite erbt dessen Dauer nicht
+        auto b = std::make_unique<Bench>(); b->s.diskCount = 2; b->s.disk[1].ssd = true; b->s.disk[1].id = 2; b->disk(0, 0, 0, 1);
+        b->disk(100, 12, 80); b->run(30); CHECK(b->a.current().finding.device == 0);
+        const int64_t second = b->t; b->disk(100, 12, 80, 1); b->run(30); CHECK(b->a.current().finding.device == 0);
+        b->disk(0, 0, 0); b->run(30);
+        CHECK(b->a.current().finding.device == 1 && b->a.current().finding.since > second);
+        auto next = std::make_unique<Snapshot>(b->s); next->diskCount = 1; next->disk[0] = b->s.disk[1]; next->disk[1] = {};
+        const Moves m(b->s, *next); b->h.follow(m); b->a.follow(m); b->s = *next; b->disk(100, 12, 80); b->run(1);
+        CHECK(b->a.current().finding.device == 0 && b->a.current().finding.since > second && b->a.current().finding.since < b->t - 10);
+    }
+    {   // Laufwerk antwortet nicht: beschäftigt, Aufträge warten, nichts wird fertig
+        auto b = std::make_unique<Bench>(); b->disk(100, 0, 0, 0, 3); b->run(20); CHECK(b->on(Rule::DiskSlow));
+        auto c = std::make_unique<Bench>(); c->disk(100, 0, 0, 0, 0); c->run(20); CHECK(!c->on(Rule::DiskSlow));  // ohne wartende Aufträge zählt der Zähler nur falsch
+    }
+    {   // Zweiter Befund bleibt sichtbar
+        auto b = std::make_unique<Bench>(); b->s.disk[0].criticalWarning = 1; b->s.at(Metric::MemCommit) = 99;
+        const Diagnosis& d = b->run(20);
+        CHECK(d.finding.rule == Rule::DiskFailing && d.second.rule == Rule::MemoryExhausted && d.active >= 2);
+    }
+    {   // GPU bremst sich: Stromversorgung ist belegt und kritisch, ein unklarer Grund nur eine Warnung
+        auto b = std::make_unique<Bench>(); b->s.gpu.vendor = Avail::Ok; b->s.at(Metric::Gpu3D) = 80; b->s.at(Metric::GpuClock) = 2700; b->run(20);
+        b->s.gpu.throttle = ThrottleUnclear; CHECK(b->run(20).active == 0);  // ohne gesunkenen Takt nur Flackern
+        b->s.at(Metric::GpuClock) = 1800; b->run(10); CHECK(b->a.current().finding.severity == Severity::Warning && b->a.current().finding.evidence == Evidence::Likely);
+        b->s.gpu.throttle = ThrottleSupply; b->run(10); CHECK(b->a.current().finding.severity == Severity::Critical && b->a.current().finding.evidence == Evidence::Confirmed);
+        CHECK(nvidiaThrottle(0x08 | 0x40) == ThrottleThermal && nvidiaThrottle(0x08 | 0x80) == ThrottleSupply && nvidiaThrottle(0x08) == ThrottleUnclear && nvidiaThrottle(0x04) == ThrottlePower);
+    }
+    {   // Rechner ohne lesbare GPU: Nach kurzer Zeit zählt der Rest wieder
+        auto b = std::make_unique<Bench>(); b->s.gpu.engines = Avail::Failed; for (Metric m : {Metric::Gpu3D, Metric::GpuCompute, Metric::GpuEncode, Metric::GpuDecode}) b->s.at(m) = kMissing;
+        CHECK(b->run(60).sensorLoss && b->a.current().lossSince == 1);
+        b->s.gpu.engines = Avail::Pending; b->run(2); b->s.gpu.engines = Avail::Failed; b->s.at(Metric::CpuTotal) = 99;
+        CHECK(!b->run(70).sensorLoss && b->a.current().load == Load::Cpu);
     }
     {   // Kurze Spitzen melden nichts
         auto b = std::make_unique<Bench>();
@@ -180,7 +270,11 @@ void rules() {
         CHECK(b->run(20).load != Load::Net);
         Thresholds t; t.internetDownMbit = 250; b->a.configure(t);
         CHECK(b->run(20).load == Load::Net && b->a.current().active == 0);
-        b->s.net[0].discardsPerSec = 50; CHECK(b->run(10).finding.rule == Rule::NetErrors);
+        b->s.value[idx(0, NetMetric::Down)] = 700; CHECK(b->run(20).load == Load::Normal);  // schneller als das Internet: Heimnetz
+        CHECK(netLimit(250, 1000, 240) == 250 && netLimit(250, 1000, 700) == 1000 && netLimit(0, 1000, 5) == 1000 && netLimit(250, 1000, kMissing) == 250);
+        b->s.net[0].packetsPerSec = 80000; b->s.net[0].discardsPerSec = 50; CHECK(b->run(10).active == 0);  // unter einem Tausendstel
+        b->s.net[0].packetsPerSec = 8000; CHECK(b->run(10).finding.rule == Rule::NetErrors && b->a.current().finding.evidence == Evidence::Likely);
+        b->s.net[0].errorsPerSec = 50; CHECK(b->run(10).finding.evidence == Evidence::Confirmed);
     }
     {   // SMART-Warnung ist sofort kritisch; Ausfall eines Sensors wird gemeldet
         auto b = std::make_unique<Bench>(); b->s.disk[0].criticalWarning = 0x04;
@@ -313,6 +407,7 @@ int main() {
     trayPictures();
     formats();
     history();
+    moving();
     rules();
     printf("%d Pruefungen, %d Fehler\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

@@ -104,6 +104,16 @@ void GpuSensor::release() {
     nodeCount_ = segmentCount_ = 0;
 }
 
+void GpuSensor::lost(GpuInfo& g) {
+    nvidia_.stop();             // gehört zur alten Karte und startet mit der neuen wieder
+    vendorRetryAt_ = 0;
+    defaultLimitW_ = kMissing;
+    luid_ = {};
+    g = {};
+    g.engines = Avail::Failed;
+    g.vendor = isNvidia_ ? Avail::Failed : Avail::Unsupported;
+}
+
 void GpuSensor::rebase() {
     for (Node& n : nodes_) { n.time = 0; n.busy = false; }
 }
@@ -112,10 +122,11 @@ void GpuSensor::sample(Snapshot& s, bool allEngines) {
     const ULONGLONG tick = GetTickCount64();
     if (!adapter_) {
         if (tick < retryAt_) return;
-        if (!attach(s.gpu)) { s.gpu.engines = Avail::Failed; retryAt_ = tick + 10000; return; }
+        if (!attach(s.gpu)) { lost(s.gpu); retryAt_ = tick + 10000; return; }
         s.gpu.engines = Avail::Pending;
     }
     sampleEngines(s, allEngines);
+    if (!adapter_) lost(s.gpu);
     if (adapter_) sampleMemory(s);
     if (adapter_) sampleVendor(s);
 }

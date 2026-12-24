@@ -408,8 +408,8 @@ void Sheet::ram() {
     Text page, freeText;
     page.add(tr(L"lädt ", L"reads ")).number(in, 0).add(tr(L" Seiten/s", L" pages/s"));
     int system = -1;
-    for (int d = 0; d < s.diskCount && system < 0; ++d) if (wcsstr(s.disk[d].letters, L"C:")) system = d;
-    node(24, Resource::Disk, L"Paging", system < 0 ? r.load(Resource::Disk) : r.v.h.at(idx(system, DiskMetric::Active), 0), page, false);
+    for (int d = 0; m.pageDrive && d < s.diskCount && system < 0; ++d) if (wcschr(s.disk[d].letters, m.pageDrive)) system = d;
+    node(24, Resource::Disk, L"Paging", system < 0 ? kMissing : r.v.h.at(idx(system, DiskMetric::Active), 0), page, false);
     node(327, Resource::Ram, L"RAM", r.load(Resource::Ram), freeText.add(formatGb(m.availableGb).c_str()).add(tr(L" frei", L" free")), story.cause == Resource::Ram);
     Text cores;
     node(630, Resource::Cpu, L"CPU", r.value(Metric::CpuTotal), cores.add(tr(L"Kern max. ", L"Core max. ")).add(percentText(r.value(Metric::CpuMaxCore)).c_str()), story.cause == Resource::Cpu);
@@ -459,11 +459,11 @@ void Sheet::disk() {
     if (has(d->theoreticalMBs)) link.add(formatRate(d->theoreticalMBs).c_str()); else link.add(tr(L"nicht gemeldet", L"not reported"));
     fact(0, tr(L"Verbindung, theoretisch", L"Link, theoretical"), link);
     fact(1, tr(L"Höchster Durchsatz bisher", L"Highest throughput so far"), peak.add(formatRate(d->peakReadMBs).c_str()).add(L" / ").add(formatRate(d->peakWriteMBs).c_str()));
-    if (has(d->wearPercent)) health.add(tr(L"Verschleiß ", L"Wear ")).add(percentText(d->wearPercent).c_str()).add(tr(L", Reserve ", L", spare ")).add(percentText(d->sparePercent).c_str()); else health.add(tr(L"vom Laufwerk nicht geliefert", L"not provided by the drive"));
+    if (has(d->wearPercent)) health.add(tr(L"Verschleiß ", L"Wear ")).add(percentText(d->wearPercent).c_str()).add(tr(L", Reserve ", L", spare ")).add(percentText(d->sparePercent).c_str()); else health.add(d->ssd ? tr(L"vom Laufwerk nicht geliefert", L"not provided by the drive") : tr(L"nur bei SSDs abgefragt", L"only read from SSDs"));
     fact(2, tr(L"Zustand", L"Health"), health);
 
     mainMirrored(tr(L"Lesen und Schreiben", L"Read and write"), L"disk", [&](int a) { return r.disk(DiskMetric::Read, a); }, [&](int a) { return r.disk(DiskMetric::Write, a); });
-    const bool space = has(static_cast<float>(d->freeGb)) && d->sizeGb > 0;
+    const bool space = d->freeGb >= 0 && d->sizeGb > 0;
     Share share[2]{};
     share[0].name.add(tr(L"Belegt", L"Used")); share[0].gb = space ? d->sizeGb - d->freeGb : kMissing; share[0].color = t.io;
     allocation(tr(L"Speicherplatz", L"Space"), d->sizeGb, share, 1);
@@ -505,7 +505,9 @@ void Sheet::net() {
     fact(0, tr(L"Verbindung, ausgehandelt", L"Link, negotiated"), link);
     fact(1, tr(L"Höchster Durchsatz bisher", L"Highest throughput so far"), peak.add(formatNet(q->peakDown).c_str()).add(L" / ").add(formatNet(q->peakUp).c_str()));
     const Thresholds& set = r.v.limits;
-    if (set.internetDownMbit > 0 || set.internetUpMbit > 0) own.add(formatNet(set.internetDownMbit).c_str()).add(L" / ").add(formatNet(set.internetUpMbit).c_str()); else own.add(tr(L"nicht eingestellt", L"not set"));
+    // Ist nur eine Richtung eingestellt, gilt für die andere die Verbindung.
+    auto direction = [](float mbit) { return mbit > 0 ? formatNet(mbit) : Text{}.add(L"–"); };
+    if (set.internetDownMbit > 0 || set.internetUpMbit > 0) own.add(direction(set.internetDownMbit).c_str()).add(L" / ").add(direction(set.internetUpMbit).c_str()); else own.add(tr(L"nicht eingestellt", L"not set"));
     fact(2, tr(L"Internetbandbreite", L"Internet bandwidth"), own);
 
     mainMirrored(tr(L"Laden und Senden", L"Download and upload"), L"net", [&](int a) { return r.net(NetMetric::Down, a); }, [&](int a) { return r.net(NetMetric::Up, a); });

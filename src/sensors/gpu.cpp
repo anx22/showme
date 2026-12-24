@@ -212,7 +212,7 @@ void GpuSensor::sampleVendor(Snapshot& s) {
         return;
     }
     NvidiaSample n;
-    if (!nvidia_.latest(n, 4000)) {
+    if (!nvidia_.latest(n, 4000 + pace_)) {
         s.gpu.vendor = tick - vendorStarted_ < 5000 ? Avail::Pending : Avail::Failed;
         return;
     }

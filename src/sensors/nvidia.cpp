@@ -15,6 +15,7 @@ uint32_t nvidiaThrottle(unsigned long long reasons) {
 struct Shared {
     volatile LONG sequence;     // ungerade, während geschrieben wird
     volatile LONG64 stampMs;    // GetTickCount64 der letzten vollständigen Messung
+    volatile LONG paceMs;       // gewünschter Abstand, schreibt das Hauptprogramm
     NvidiaSample sample;
 };
 
@@ -135,7 +136,8 @@ int nvidiaHelperMain(int argc, wchar_t** argv) {
         InterlockedExchange64(&shared->stampMs, static_cast<LONG64>(GetTickCount64()));
         InterlockedIncrement(&shared->sequence);
         const ULONGLONG spent = GetTickCount64() - started;
-        const DWORD pause = static_cast<DWORD>(1000 - std::min<ULONGLONG>(spent, 800));
+        const ULONGLONG pace = static_cast<ULONGLONG>(std::clamp<LONG>(static_cast<LONG>(shared->paceMs), 1000, 5000));
+        const DWORD pause = static_cast<DWORD>(pace - std::min<ULONGLONG>(spent, pace - 200));
         if (WaitForMultipleObjects(2, waits, FALSE, pause) != WAIT_TIMEOUT) break;
     }
     nvml.shutdown();
@@ -151,8 +153,9 @@ bool NvidiaHelper::start(uint32_t bus, uint32_t device) {
     HANDLE self = nullptr;
     DuplicateHandle(GetCurrentProcess(), GetCurrentProcess(), GetCurrentProcess(), &self, SYNCHRONIZE, TRUE, 0);
     const Handle parent(self);
-    if (mapping_) shared_ = static_cast<Shared*>(MapViewOfFile(mapping_.get(), FILE_MAP_READ, 0, 0, sizeof(Shared)));
+    if (mapping_) shared_ = static_cast<Shared*>(MapViewOfFile(mapping_.get(), FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(Shared)));
     if (!shared_ || !stop_ || !parent) { stop(); return false; }
+    shared_->paceMs = paceMs_;
 
     wchar_t path[MAX_PATH], cmd[MAX_PATH + 160];
     const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
@@ -180,6 +183,11 @@ bool NvidiaHelper::start(uint32_t bus, uint32_t device) {
     CloseHandle(pi.hThread);
     process_ = Handle(pi.hProcess);
     return true;
+}
+
+void NvidiaHelper::pace(LONG ms) {
+    paceMs_ = ms;
+    if (shared_) shared_->paceMs = ms;
 }
 
 bool NvidiaHelper::running() { return process_ && WaitForSingleObject(process_.get(), 0) == WAIT_TIMEOUT; }

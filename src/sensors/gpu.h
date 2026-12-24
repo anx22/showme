@@ -14,6 +14,7 @@ public:
 
     void vendorStart();         // NVML-Hilfsprozess anfordern
     void vendorStop() { nvidia_.stop(); wanted_ = false; }
+    void vendorPace(LONG ms) { nvidia_.pace(ms); pace_ = static_cast<ULONGLONG>(ms); }
     bool vendorWanted() const { return wanted_; }
     const LUID& luid() const { return luid_; }
 
@@ -40,6 +41,7 @@ private:
 
     NvidiaHelper nvidia_;
     bool wanted_ = false;
+    ULONGLONG pace_ = 1000;
     ULONGLONG vendorRetryAt_ = 0, vendorStarted_ = 0;
     float defaultLimitW_ = kMissing;
 };

@@ -92,6 +92,8 @@ void Sampler::measure() {
     if (vendor && !gpu_.vendorWanted()) gpu_.vendorStart();
     if (!vendor && gpu_.vendorWanted()) { gpu_.vendorStop(); vendorIdleFrom_ = slot; }
 
+    gpu_.vendorPace(visible ? 1000 : displayOff_ ? 5000 : 2000);
+
     work_.clear();
     work_.slot = slot;
     cpu_.sample(work_);

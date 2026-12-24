@@ -83,6 +83,8 @@ struct Sheet {
         label(x, 163, name, Style::Name, t.ink, Align::Left, 62);
         label(x + 106, 164, percentText(v).c_str(), cause ? Style::NodeCause : Style::Node, cause ? (story.severity == Severity::Critical ? t.crit : t.warnText) : has(v) ? t.ink : t.sec, Align::Right);
         label(x, 180, has(v) ? sub.c_str() : missing, Style::Small, t.sec, Align::Left, 124);
+        Text spoken = percentText(v);
+        p.say(x, 82, 124, 100, name, (has(v) ? spoken.add(L", ").add(sub.c_str()) : spoken = Text{}.add(missing)).c_str());
     }
     void both(float x, float forward, float back) {
         const Point a[] = {{x, 105}, {x + 130, 105}}, b[] = {{x + 130, 115}, {x, 115}};
@@ -93,6 +95,7 @@ struct Sheet {
         const float y = 100 + 25 * static_cast<float>(row);
         label(428, y, name, Style::Body, t.ink);
         label(740, y, value.c_str(), Style::Body, t.ink, Align::Right);
+        p.say(428, y - 14, 312, 20, name, value.c_str());
     }
 
     // --- Verläufe ------------------------------------------------------------------------------
@@ -226,6 +229,7 @@ struct Sheet {
         }
         label(20, y, name, selected ? Style::Small : Style::Small, id >= 0 && !selected ? t.sec : t.ink, Align::Left, 72);
         label(320, y, value.c_str(), Style::Small, t.ink, Align::Right);
+        if (id < 0) p.say(20, y - 14, 300, 19, name, value.c_str());
         float v[30];
         for (int k = 0; k < 30; ++k) v[k] = at(29 - k);
         p.levels(98, y - 4, 30, 6, data, v);
@@ -265,6 +269,8 @@ struct Sheet {
                     c.rect(556 + 7.5f * static_cast<float>(g), y - 9, 5.9f * std::min(1.f, static_cast<float>(gb / unitGb) - static_cast<float>(g)), 9, t.memory, 2);
             }
             label(740, y, b(q).c_str(), st, t.ink, Align::Right);
+            Text spoken;
+            p.say(352, y - 14, 388, 20, name.c_str(), spoken.add(first).add(L" ").add(value.c_str()).add(L", ").add(secondName).add(L" ").add(b(q).c_str()).c_str());
         }
     }
 
@@ -274,6 +280,7 @@ struct Sheet {
         c.icon(icon, 351, y - 13, 17, 1, unavailable ? t.sec : t.ink);
         label(374, y, name, Style::Body, unavailable ? t.sec : t.ink);
         label(740, y, value.c_str(), unavailable ? Style::Small : Style::Body, unavailable ? t.sec : t.ink, Align::Right);
+        p.say(351, y - 14, 389, 22, name, value.c_str());
         if (!has(percent)) return;
         c.rect(556, y - 8, 96, 7, t.ghost, 3);
         if (percent > 0) c.rect(556, y - 8, 0.96f * std::min(percent, 100.f), 7, t.io, 3);
@@ -597,8 +604,14 @@ void Painter::detail(const Reading& r) {
     c.icon(found || r.v.d.sensorLoss ? Icon::Warn : story.line[0].icon, 20, foot + 14, 22, 1.25f, found ? sheet.alarm : t.ink);
     c.text(54, foot + 30, story.title.c_str(), Style::Title, story.severity == Severity::Critical ? t.crit : t.ink, Align::Left, 686);
     c.text(54, foot + 52, story.sentence.c_str(), Style::Body, t.ink, Align::Left, 686);
+    say(20, foot + 10, 720, 50, story.title.c_str(), story.sentence.c_str());
     c.scrollEnd();
     dy = 0;
+    // Passt die Seite nicht ganz ins Bild, zeigt ein schmaler Balken, wo man ist.
+    if (size.h > height + 1) {
+        const float track = height - kHead - 8, thumb = std::max(24.f, track * height / size.h);
+        c.rect(753, kHead + 4 + (track - thumb) * state.scroll / (size.h - height), 3, thumb, t.trace2, 1.5f);
+    }
 }
 
 } // namespace showme

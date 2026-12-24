@@ -30,6 +30,7 @@ public:
         *out = nullptr;
         const Element* e = element();
         if (!e) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (id_ >= act::kInfo) { if (p == UIA_ValuePatternId && e->value.size()) { *out = static_cast<IValueProvider*>(this); AddRef(); } return S_OK; }
         if (p == UIA_InvokePatternId) *out = static_cast<IInvokeProvider*>(this);
         else if (p == UIA_ValuePatternId && e->value.size()) *out = static_cast<IValueProvider*>(this);
         else if (p == UIA_SelectionItemPatternId && selectable()) *out = static_cast<ISelectionItemProvider*>(this);
@@ -43,7 +44,7 @@ public:
         if (!e) return UIA_E_ELEMENTNOTAVAILABLE;
         auto boolean = [&](bool v) { out->vt = VT_BOOL; out->boolVal = v ? VARIANT_TRUE : VARIANT_FALSE; };
         switch (p) {
-            case UIA_ControlTypePropertyId: out->vt = VT_I4; out->lVal = UIA_ButtonControlTypeId; break;
+            case UIA_ControlTypePropertyId: out->vt = VT_I4; out->lVal = id_ >= act::kInfo ? UIA_TextControlTypeId : UIA_ButtonControlTypeId; break;
             case UIA_NamePropertyId: {
                 Text t;
                 t.add(e->name.c_str());
@@ -52,7 +53,8 @@ public:
                 break;
             }
             case UIA_AutomationIdPropertyId: { Text t; t.number(id_, 0); out->vt = VT_BSTR; out->bstrVal = SysAllocString(t.c_str()); break; }
-            case UIA_IsKeyboardFocusablePropertyId: case UIA_IsEnabledPropertyId: case UIA_IsControlElementPropertyId: case UIA_IsContentElementPropertyId: boolean(true); break;
+            case UIA_IsKeyboardFocusablePropertyId: boolean(id_ < act::kInfo); break;
+            case UIA_IsEnabledPropertyId: case UIA_IsControlElementPropertyId: case UIA_IsContentElementPropertyId: boolean(true); break;
             case UIA_HasKeyboardFocusPropertyId: { IRawElementProviderFragment* f = nullptr; root_.GetFocus(&f); boolean(f && static_cast<Part*>(f)->id_ == id_); if (f) f->Release(); break; }
             default: break;
         }
@@ -90,7 +92,7 @@ public:
     IFACEMETHODIMP get_FragmentRoot(IRawElementProviderFragmentRoot** out) override { *out = &root_; root_.AddRef(); return S_OK; }
 
     IFACEMETHODIMP Invoke() override {
-        if (!element()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (!element() || id_ >= act::kInfo) return UIA_E_ELEMENTNOTAVAILABLE;
         root_.owner()->invoke(id_);
         return S_OK;
     }
@@ -213,7 +215,7 @@ IFACEMETHODIMP Access::ElementProviderFromPoint(double x, double y, IRawElementP
     if (!owner_) return UIA_E_ELEMENTNOTAVAILABLE;
     POINT p{static_cast<long>(x), static_cast<long>(y)};
     ScreenToClient(window_, &p);
-    *out = child(owner_->elements().hit(static_cast<float>(p.x) / owner_->scale(), static_cast<float>(p.y) / owner_->scale()));
+    *out = child(owner_->elements().hit(static_cast<float>(p.x) / owner_->scale(), static_cast<float>(p.y) / owner_->scale(), true));
     if (!*out) { *out = this; AddRef(); }
     return S_OK;
 }

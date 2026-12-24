@@ -181,16 +181,6 @@ private:
     SC_HANDLE h_;
 };
 
-// Eigener Ordner unter Programme: Nur Administratoren können dort Dateien austauschen.
-bool paths(wchar_t (&folder)[MAX_PATH], wchar_t (&exe)[MAX_PATH]) {
-    DWORD bytes = sizeof(folder);
-    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion", L"ProgramFilesDir", RRF_RT_REG_SZ, nullptr, folder, &bytes) != ERROR_SUCCESS) return false;
-    if (wcslen(folder) > MAX_PATH - 60) return false;
-    wcscat_s(folder, L"\\Show Me Temperatur");
-    swprintf_s(exe, L"%s\\ShowMeTemperatur.exe", folder);
-    return true;
-}
-
 template <class F> bool within(int ms, F&& done) {
     for (; !done(); ms -= 100) { if (ms <= 0) return false; Sleep(100); }
     return true;
@@ -206,7 +196,7 @@ DWORD stateOf(SC_HANDLE service, DWORD* process = nullptr) {
 
 DWORD removeAll() {
     wchar_t folder[MAX_PATH], exe[MAX_PATH];
-    if (!paths(folder, exe)) return ERROR_PATH_NOT_FOUND;
+    if (!cpuTempPaths(folder, exe)) return ERROR_PATH_NOT_FOUND;
     const Service manager(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
     if (!manager) return GetLastError();
     {
@@ -225,7 +215,7 @@ DWORD removeAll() {
         }
     }
     auto gone = [](const wchar_t* path) { return GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES; };
-    // Die Kopie erbt einen Schreibschutz der EXE; damit ließe sie sich nicht löschen.
+    // Eine Kopie aus 0.1.0 kann den Schreibschutz der EXE geerbt haben; damit ließe sie sich nicht löschen.
     if (!gone(exe)) SetFileAttributesW(exe, FILE_ATTRIBUTE_NORMAL);
     // Ein Virenscanner kann die Datei kurz festhalten.
     if (!within(5000, [&] { return gone(exe) || DeleteFileW(exe); })) return ERROR_SHARING_VIOLATION;
@@ -233,14 +223,13 @@ DWORD removeAll() {
     return NO_ERROR;
 }
 
-DWORD installNew() {
-    wchar_t folder[MAX_PATH], exe[MAX_PATH], self[MAX_PATH], command[MAX_PATH + 40];
-    if (!paths(folder, exe)) return ERROR_PATH_NOT_FOUND;
-    const DWORD n = GetModuleFileNameW(nullptr, self, MAX_PATH);
-    if (!n || n == MAX_PATH) return ERROR_FILENAME_EXCED_RANGE;
+DWORD installNew(HANDLE self) {
+    wchar_t folder[MAX_PATH], exe[MAX_PATH], command[MAX_PATH + 40];
+    if (!cpuTempPaths(folder, exe)) return ERROR_PATH_NOT_FOUND;
     // Der Ordner muss neu entstehen, damit niemand vorher großzügigere Rechte darauf gesetzt haben kann.
     Access admins(L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)");
-    if (!admins.get() || !CreateDirectoryW(folder, admins.get()) || !CopyFileW(self, exe, TRUE)) return GetLastError();
+    if (!admins.get() || !CreateDirectoryW(folder, admins.get())) return GetLastError();
+    if (const DWORD error = copyExactly(self, exe)) return error;
 
     const Service manager(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE));
     if (!manager) return GetLastError();
@@ -308,11 +297,14 @@ int cpuTempMain(int argc, wchar_t** argv, int moduleResource) {
     }
     if (!wcscmp(argv[1], kTempRemove)) return static_cast<int>(removeAll());
     if (wcscmp(argv[1], kTempInstall) != 0) return -1;
+    wchar_t path[MAX_PATH];
+    const Handle self = holdOwnExe(path);
+    if (!self) return static_cast<int>(GetLastError());
     Settings settings;          // nur für die Sprache von Name und Beschreibung des Dienstes
     settings.load();
     settings.applyLanguage();
     DWORD error = removeAll();  // auch ein älterer Stand wird vollständig ersetzt
-    if (!error && (error = installNew()) != NO_ERROR) removeAll();
+    if (!error && (error = installNew(self.get())) != NO_ERROR) removeAll();
     return static_cast<int>(error);
 }
 

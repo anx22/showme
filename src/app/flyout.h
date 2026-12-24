@@ -15,7 +15,7 @@ public:
     struct Host {
         virtual void settingsChanged() = 0;
         virtual void autostartToggled() = 0;
-        virtual void cpuTempToggled() = 0;   // fragt nach Adminrechten, das Fenster schließt dabei
+        virtual void cpuTempToggled(bool renew) = 0;  // `renew`: Dienst durch den aktuellen Stand ersetzen. Fragt nach Adminrechten, das Fenster schließt dabei
         virtual RECT anchor() = 0;           // Rechteck des Tray-Icons, leer wenn unbekannt
     };
 
@@ -49,6 +49,8 @@ private:
     void pointer(float x, float y);
     void key(WPARAM k);
     void moveFocus(int dx, int dy);
+    void reveal();
+    bool copyInfo() const;
     void applyFrame();
 
     Host& host_;

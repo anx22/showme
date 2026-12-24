@@ -23,12 +23,14 @@ public:
     bool start(uint32_t bus, uint32_t device);
     void stop();
     bool running();
+    void pace(LONG ms);         // Abstand der Messungen, 1000 bis 5000
     // Liefert eine Messung, die höchstens maxAgeMs alt ist.
     bool latest(NvidiaSample& out, ULONGLONG maxAgeMs);
 
 private:
     Handle process_, stop_, mapping_;
     struct Shared* shared_ = nullptr;
+    LONG paceMs_ = 1000;
 };
 
 // Übersetzt die Drosselgründe von NVML. 0x08 heißt nur „Hardware bremst“ und steht auch bei Hitze (0x40) oder

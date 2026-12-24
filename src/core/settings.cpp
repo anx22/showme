@@ -78,7 +78,10 @@ bool Settings::save() const {
     for (int place = 0; place < 2; ++place) {
         if (place == 0) besideExe(path); else inProfile(path, true);
         if (!path[0]) continue;
-        const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        // Erst daneben schreiben, dann tauschen: Bei einem Absturz bleibt die alte Datei vollständig.
+        wchar_t fresh[MAX_PATH + 8];
+        swprintf_s(fresh, L"%s.neu", path);
+        const HANDLE file = CreateFileW(fresh, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) continue;
         DWORD done = 0;
         const DWORD bytes = static_cast<DWORD>(n) * sizeof(wchar_t);
@@ -86,7 +89,8 @@ bool Settings::save() const {
         DWORD head = 0;
         const bool ok = WriteFile(file, &mark, 2, &head, nullptr) && WriteFile(file, text, bytes, &done, nullptr) && done == bytes;
         CloseHandle(file);
-        if (ok) return true;
+        if (ok && MoveFileExW(fresh, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+        DeleteFileW(fresh);
     }
     return false;
 }
@@ -105,6 +109,26 @@ bool autostartEnabled() {
     uint8_t mark[32]{};
     bytes = sizeof(mark);
     return RegGetValueW(HKEY_CURRENT_USER, kApproved, kSection, RRF_RT_REG_BINARY, nullptr, mark, &bytes) != ERROR_SUCCESS || !(mark[0] & 1);
+}
+
+bool autostartTargetGone(const wchar_t* command) {
+    wchar_t path[MAX_PATH];
+    if (command[0] != L'"' || wcslen(command) < 3 || wcslen(command) >= MAX_PATH) return false;
+    wcscpy_s(path, command + 1);
+    wchar_t* const end = wcschr(path, L'"');
+    if (!end || end[1]) return false;
+    *end = 0;
+    return GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;
+}
+
+void repairAutostart() {
+    wchar_t value[MAX_PATH + 8], exe[MAX_PATH];
+    DWORD bytes = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER, kRun, kSection, RRF_RT_REG_SZ, nullptr, value, &bytes) != ERROR_SUCCESS || !autostartTargetGone(value)) return;
+    const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (!n || n == MAX_PATH) return;
+    const int length = swprintf_s(value, L"\"%s\"", exe);
+    RegSetKeyValueW(HKEY_CURRENT_USER, kRun, kSection, REG_SZ, value, static_cast<DWORD>((length + 1) * sizeof(wchar_t)));
 }
 
 bool setAutostart(bool on) {

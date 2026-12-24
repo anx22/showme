@@ -5,12 +5,14 @@
 
 namespace showme {
 
-void Painter::settings(const Settings& s, bool autostart, TempSetting temperature) {
+void Painter::settings(const Settings& s, bool autostart, TempSetting temperature, bool nvidia) {
     auto hot = [&](int id) { return state.hover >= 0 && state.hover < e.count && e.item[state.hover].id == id; };
     element(10, 14, 32, 32, act::kBack, tr(L"Zurück zur Übersicht", L"Back to overview"));
     if (hot(act::kBack)) c.fill(10, 14, 32, 32, t.well);
     c.icon(Icon::Back, 16, 20, 20, 1.25f, t.ink);
     c.text(54, 36, tr(L"Einstellungen", L"Settings"), Style::Head, t.ink);
+
+    textLink(460, 34, 160, tr(L"Grenzwerte zurücksetzen", L"Reset limits"), act::kDefaults);
 
     c.text(20, 76, tr(L"App-Icon", L"App icon"), Style::BodyBold, t.ink);
     const wchar_t* const names[] = {L"Chip", tr(L"Leiterbahn", L"Trace"), tr(L"Auge", L"Eye"), tr(L"Engstelle", L"Bottleneck")};
@@ -23,11 +25,12 @@ void Painter::settings(const Settings& s, bool autostart, TempSetting temperatur
     }
 
     float y = 212;
-    auto toggle = [&](const wchar_t* name, const wchar_t* hint, int id, bool on, bool possible = true) {
+    auto toggle = [&](const wchar_t* name, const wchar_t* hint, int id, bool on, bool possible = true, int link = -1) {
         if (Element* q = element(12, y - 20, 456, 34, id, name)) { q->selected = on; q->value.add(!possible ? hint : on ? tr(L"ein", L"on") : tr(L"aus", L"off")); }
         if (possible && hot(id)) c.fill(12, y - 20, 456, 34, t.well);
         c.text(20, y, name, Style::Body, possible ? t.ink : t.sec);
-        c.text(possible ? 408.f : 460.f, y, hint, Style::Small, t.sec, Align::Right);
+        const float right = possible ? 408.f : 460.f;
+        if (link >= 0) textLink(right, y, 190, hint, link); else c.text(right, y, hint, Style::Small, t.sec, Align::Right);
         if (possible) {
             if (on) c.rect(424, y - 13, 36, 18, t.ink, 9); else c.frameRect(424, y - 13, 36, 18, 1, t.trace2, 9);
             c.disc(on ? 451.f : 433.f, y - 4, 5.5f, on ? t.bg : t.trace2);
@@ -36,12 +39,16 @@ void Painter::settings(const Settings& s, bool autostart, TempSetting temperatur
     };
     toggle(tr(L"Mit Windows starten", L"Start with Windows"), L"", act::kAutostart, autostart);
     toggle(tr(L"Kritische Befunde melden", L"Notify about critical findings"), tr(L"einmal je Befund", L"once per finding"), act::kNotify, s.notify);
-    toggle(tr(L"NVIDIA-Werte im Hintergrund", L"NVIDIA readings in background"), tr(L"kostet rund 20 MB", L"uses about 20 MB"), act::kVendor, s.vendorAlways);
+    toggle(tr(L"NVIDIA-Werte im Hintergrund", L"NVIDIA readings in background"), nvidia ? tr(L"kostet rund 20 MB", L"uses about 20 MB") : tr(L"keine NVIDIA-Karte", L"no NVIDIA card"), act::kVendor, s.vendorAlways, nvidia);
+    const bool measuring = temperature == TempSetting::On || temperature == TempSetting::Outdated;
     toggle(tr(L"CPU-Temperatur", L"CPU temperature"),
-           temperature == TempSetting::NoPawnIo ? tr(L"PawnIO ist nicht installiert", L"PawnIO is not installed")
+           temperature == TempSetting::NoPawnIo ? tr(L"braucht PawnIO, Website öffnen", L"needs PawnIO, open website")
            : temperature == TempSetting::Unsupported ? tr(L"nur mit AMD Ryzen", L"AMD Ryzen only")
-                                                     : tr(L"fragt nach Adminrechten", L"asks for admin rights"),
-           act::kCpuTemp, temperature == TempSetting::On, temperature == TempSetting::On || temperature == TempSetting::Off);
+           : temperature == TempSetting::Outdated ? tr(L"Dienst aktualisieren", L"Update the service")
+           : measuring ? tr(L"läuft als Windows-Dienst", L"runs as a Windows service")
+                : tr(L"richtet einen Windows-Dienst ein", L"sets up a Windows service"),
+           act::kCpuTemp, measuring, measuring || temperature == TempSetting::Off,
+           temperature == TempSetting::NoPawnIo ? act::kPawnIo : temperature == TempSetting::Outdated ? act::kCpuTempRenew : -1);
 
     c.text(20, y, tr(L"Weitere Symbole", L"More icons"), Style::Body, t.ink);
     constexpr Resource extra[] = {Resource::Cpu, Resource::Gpu, Resource::Vram, Resource::Ram, Resource::Disk, Resource::Net};
@@ -58,7 +65,7 @@ void Painter::settings(const Settings& s, bool autostart, TempSetting temperatur
 
     Settings copy = s;
     const struct { const wchar_t* name; const wchar_t* unit; } rows[] = {{tr(L"Internet laden", L"Internet download"), L"Mbit/s"}, {tr(L"Internet senden", L"Internet upload"), L"Mbit/s"},
-                                                                        {tr(L"VRAM gilt als voll ab", L"VRAM counts as full from"), L""}, {tr(L"Commit gilt als knapp ab", L"Commit counts as low from"), L""}, {tr(L"GPU prüfen ab", L"Check GPU from"), L"°C"}};
+                                                                        {tr(L"VRAM gilt als voll ab", L"VRAM counts as full from"), L""}, {tr(L"Speicherzusage (Commit) knapp ab", L"Memory commit counts as low from"), L""}, {tr(L"GPU-Drosselung prüfen ab", L"Check GPU throttling from"), L"°C"}};
     for (int i = 0; i < static_cast<int>(Step::Count); ++i) {
         const float v = stepValue(copy, static_cast<Step>(i));
         Text value;
@@ -89,6 +96,7 @@ void Painter::settings(const Settings& s, bool autostart, TempSetting temperatur
 
     c.fill(0, kSettingsSize.h - 36, kSettingsSize.w, 36, t.well);
     c.text(20, kSettingsSize.h - 14, tr(L"Show Me " SHOWME_VERSION L", GPL-3.0. Keine Telemetrie.", L"Show Me " SHOWME_VERSION L", GPL-3.0. No telemetry."), Style::Small, t.sec);
+    textLink(460, kSettingsSize.h - 14, 160, state.copied ? tr(L"Kopiert", L"Copied") : tr(L"Systemangaben kopieren", L"Copy system details"), act::kCopyInfo);
 }
 
 } // namespace showme

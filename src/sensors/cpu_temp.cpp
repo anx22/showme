@@ -1,5 +1,6 @@
 #include "sensors/cpu_temp.h"
 #include <intrin.h>
+#include <cstring>
 #include <cwchar>
 
 namespace showme {
@@ -28,10 +29,62 @@ bool supported() {
     return yes;
 }
 
+// Kennung eines Standes: Der Linker trägt hier wegen /Brepro eine Prüfsumme des Inhalts ein. 0 = nicht lesbar.
+DWORD stampOf(const wchar_t* path) {
+    const Handle file(CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
+    BYTE head[1024];
+    DWORD got = 0;
+    if (!file || !ReadFile(file.get(), head, sizeof(head), &got, nullptr) || got != sizeof(head)) return 0;
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(head);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < 0 || dos->e_lfanew > static_cast<LONG>(sizeof(head) - sizeof(IMAGE_NT_HEADERS64))) return 0;
+    return reinterpret_cast<const IMAGE_NT_HEADERS64*>(head + dos->e_lfanew)->FileHeader.TimeDateStamp;
+}
+
+bool outdated() {
+    wchar_t folder[MAX_PATH], exe[MAX_PATH];
+    const DWORD installed = cpuTempPaths(folder, exe) ? stampOf(exe) : 0;
+    const auto* self = reinterpret_cast<const BYTE*>(GetModuleHandleW(nullptr));
+    return installed && installed != reinterpret_cast<const IMAGE_NT_HEADERS64*>(self + reinterpret_cast<const IMAGE_DOS_HEADER*>(self)->e_lfanew)->FileHeader.TimeDateStamp;
+}
+
 } // namespace
 
+bool cpuTempPaths(wchar_t (&folder)[MAX_PATH], wchar_t (&exe)[MAX_PATH]) {
+    DWORD bytes = sizeof(folder);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion", L"ProgramFilesDir", RRF_RT_REG_SZ, nullptr, folder, &bytes) != ERROR_SUCCESS) return false;
+    if (wcslen(folder) > MAX_PATH - 60) return false;
+    wcscat_s(folder, L"\\Show Me Temperatur");
+    swprintf_s(exe, L"%s\\ShowMeTemperatur.exe", folder);
+    return true;
+}
+
+Handle holdOwnExe(wchar_t (&path)[MAX_PATH]) {
+    const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (!n || n == MAX_PATH) { SetLastError(ERROR_FILENAME_EXCED_RANGE); return {}; }
+    return Handle(CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr));
+}
+
+DWORD copyExactly(HANDLE source, const wchar_t* target) {
+    LARGE_INTEGER size{}, start{};
+    if (!GetFileSizeEx(source, &size) || !SetFilePointerEx(source, start, nullptr, FILE_BEGIN)) return GetLastError();
+    if (size.QuadPart <= 0 || size.QuadPart > 64 << 20) return ERROR_BAD_LENGTH;
+    const DWORD bytes = static_cast<DWORD>(size.QuadPart);
+    BYTE* const data = static_cast<BYTE*>(VirtualAlloc(nullptr, 2 * static_cast<SIZE_T>(bytes), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    if (!data) return GetLastError();
+    BYTE* const check = data + bytes;
+    DWORD got = 0, error = NO_ERROR;
+    {
+        const Handle out(CreateFileW(target, GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+        if (!out || !ReadFile(source, data, bytes, &got, nullptr) || (got == bytes && (!WriteFile(out.get(), data, bytes, &got, nullptr) || !FlushFileBuffers(out.get()) ||
+            !SetFilePointerEx(out.get(), start, nullptr, FILE_BEGIN) || !ReadFile(out.get(), check, bytes, &got, nullptr)))) error = GetLastError();
+        else if (got != bytes || memcmp(data, check, bytes) != 0) error = ERROR_CRC;
+    }
+    VirtualFree(data, 0, MEM_RELEASE);
+    return error;
+}
+
 TempSetting cpuTempSetting() {
-    if (serviceExists(L"SYSTEM\\CurrentControlSet\\Services\\ShowMeTemperatur")) return TempSetting::On;
+    if (serviceExists(L"SYSTEM\\CurrentControlSet\\Services\\ShowMeTemperatur")) return outdated() ? TempSetting::Outdated : TempSetting::On;
     if (!supported()) return TempSetting::Unsupported;
     return serviceExists(L"SYSTEM\\CurrentControlSet\\Services\\PawnIO") ? TempSetting::Off : TempSetting::NoPawnIo;
 }
@@ -91,7 +144,7 @@ void CpuTemperature::sample(Snapshot& s) {
     float v = kMissing;
     if (!latest(v, s.cpu.temperature)) {
         switch (cpuTempSetting()) {
-            case TempSetting::On: s.cpu.temperature = Avail::Failed; break;
+            case TempSetting::On: case TempSetting::Outdated: s.cpu.temperature = Avail::Failed; break;
             case TempSetting::Off: s.cpu.temperature = Avail::Off; break;
             case TempSetting::NoPawnIo: s.cpu.temperature = Avail::NoDriver; break;
             default: s.cpu.temperature = Avail::Unsupported; break;

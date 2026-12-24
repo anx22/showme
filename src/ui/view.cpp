@@ -11,9 +11,9 @@ Element* Elements::add(float x, float y, float w, float h, int id, const wchar_t
     return &e;
 }
 
-int Elements::hit(float x, float y) const {
+int Elements::hit(float x, float y, bool texts) const {
     for (int i = count - 1; i >= 0; --i)
-        if (x >= item[i].x && x < item[i].x + item[i].w && y >= item[i].y && y < item[i].y + item[i].h) return i;
+        if ((texts || item[i].id < act::kInfo) && x >= item[i].x && x < item[i].x + item[i].w && y >= item[i].y && y < item[i].y + item[i].h) return i;
     return -1;
 }
 
@@ -40,6 +40,19 @@ Element* Painter::element(float x, float y, float w, float h, int id, const wcha
     return c.firstPass() ? e.add(x, y + dy, w, h, id, name) : nullptr;
 }
 
+void Painter::say(float x, float y, float w, float h, const wchar_t* name, const wchar_t* value) {
+    if (!name[0]) return;
+    if (Element* q = element(x, y, w, h, act::kInfo + e.count, name)) q->value.add(value);
+}
+
+void Painter::textLink(float right, float y, float w, const wchar_t* text, int id) {
+    element(right - w, y - 16, w + 6, 24, id, text);
+    const bool hot = state.hover >= 0 && state.hover < e.count && e.item[state.hover].id == id;
+    c.text(right, y, text, Style::Small, hot ? t.ink : t.sec, Align::Right);
+    const float width = c.firstPass() ? 0 : c.textWidth(text, Style::Small);
+    if (width > 0) c.rect(right - width, y + 3, width, 1, hot ? t.ink : t.trace2);
+}
+
 void Painter::columnDot(float x, float y, float v, int row, int rows, float radius, Color color) {
     float a = std::clamp(v / 100 * static_cast<float>(rows) - static_cast<float>(row), 0.f, 1.f);
     if (row == 0 && v >= 0.5f) a = std::max(a, 0.12f);  // messbar ist sichtbar
@@ -53,7 +66,8 @@ void Painter::cells(float x, float y, float w, float h, int n, float filled, Col
         const float cx = x + static_cast<float>(i) * pitch;
         if (!known) { c.frameRect(cx, y, pitch - gap, h, 0.75f, t.trace2, r); continue; }
         c.rect(cx, y, pitch - gap, h, t.ghost, r);
-        c.rect(cx, y, (pitch - gap) * std::clamp(filled - static_cast<float>(i), 0.f, 1.f), h, color, r);
+        // Ein Rest unter einem Achtel wäre nur ein Strich, der wie ein Fehler aussieht.
+        if (const float part = std::clamp(filled - static_cast<float>(i), 0.f, 1.f); part >= 0.125f || (!i && part > 0)) c.rect(cx, y, (pitch - gap) * std::max(part, 0.125f), h, color, r);
     }
 }
 

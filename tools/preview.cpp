@@ -126,7 +126,7 @@ int texts() {
             english = k == 1;
             const Story hello = welcome();
             fits(hello.title, Style::Title, 340, -1);
-            for (const Story::Line& l : hello.line) fits(l.text, Style::Body, 412, -1);
+            for (int i = 0; i < 3; ++i) fits(hello.line[i].text, Style::Body, i < 2 ? 412.f : kLastLine, -1);
         }
         for (int variant = 0; variant < 2 * 11 * 6; ++variant) {
             english = variant % 2;
@@ -136,14 +136,14 @@ int texts() {
             data->d.finding = {.rule = static_cast<Rule>(rule), .severity = Severity::Critical, .evidence = static_cast<Evidence>(kind % 3), .since = 480, .device = rule == 10 ? 0 : 2,
                                .value = kind == 5 ? 0.f : 98.f, .ramFull = kind > 2, .before = 2700, .after = 1980};
             const Story story = describe(Reading(*data, {}));
-            fits(story.title, Style::Title, 440 - 12 - canvas.textWidth(tr(L"1 Punkt = 2 s", L"1 dot = 2 s"), Style::Small), rule);
-            for (const Story::Line& l : story.line) fits(l.text, Style::Body, 412, rule);
+            fits(story.title, Style::Title, 440 - 12 - canvas.textWidth(tr(L"1 Säule = 2 s", L"1 column = 2 s"), Style::Small), rule);
+            for (int i = 0; i < 3; ++i) fits(story.line[i].text, Style::Body, i < 2 ? 412.f : kLastLine, rule);
             fits(story.sentence, Style::Body, 686, rule);
             // Derselbe Befund als zweiter hinter einem anderen
             std::swap(data->d.finding, data->d.second);
             data->d.finding = {.rule = Rule::MemoryPressure, .severity = Severity::Critical, .evidence = Evidence::Confirmed, .since = 480, .value = 98};
             data->d.active = 4;
-            for (const Story::Line& l : describe(Reading(*data, {})).line) fits(l.text, Style::Body, 412, rule);
+            fits(describe(Reading(*data, {})).line[2].text, Style::Body, kLastLine, rule);
         }
     });
     printf("%d Texte, %d zu lang, der längste füllt %.0f %% seiner Zeile\n", seen, cut, widest * 100);
@@ -178,7 +178,7 @@ int layout() {
         g_placed.clear();
         canvas.frame(kDark.bg, [&] {
             Painter p{canvas, kDark, elements, state};
-            if (page == 0) p.quick(r); else if (page == 1) p.settings({}, true, static_cast<TempSetting>(scene % 4)); else p.detail(r);
+            if (page == 0) p.quick(r); else if (page == 1) p.settings({}, true, static_cast<TempSetting>(scene % 5), scene % 2 == 0); else p.detail(r);
         });
         auto report = [&](const wchar_t* what, const Placed& a, const std::wstring& b) {
             const wchar_t* const where = page == 0 ? L"Übersicht" : page == 1 ? L"Einstellungen" : resourceName(state.resource);
@@ -241,7 +241,7 @@ int live(const wchar_t* folder, float dpi) {
             Elements elements;
             if (!canvas.frame(theme.bg, [&] {
                     Painter p{canvas, theme, elements, state};
-                    if (page == 0) p.quick(r); else if (page == 1) p.settings(settings, false, cpuTempSetting()); else p.detail(r);
+                    if (page == 0) p.quick(r); else if (page == 1) p.settings(settings, false, cpuTempSetting() == TempSetting::Outdated ? TempSetting::On : cpuTempSetting(), data->s.gpu.vendor != Avail::Unsupported); else p.detail(r);
                 })) return 2;
             swprintf_s(path, L"%s\\%s-%s.bmp", folder, page == 0 ? L"quick-view" : page == 1 ? L"settings" : names[page - 2], suffix);
             if (!save(canvas, path)) return 3;
@@ -319,7 +319,7 @@ int wmain(int argc, wchar_t** argv) {
         settings.extraIcons = 2;
         Elements elements;
         if (!canvas.open(static_cast<int>(std::lround(kSettingsSize.w * dpi / 96)), static_cast<int>(std::lround(kSettingsSize.h * dpi / 96)), dpi)) return 1;
-        canvas.frame(theme.bg, [&] { Painter p{canvas, theme, elements, state}; p.settings(settings, true, light ? TempSetting::NoPawnIo : TempSetting::On); });
+        canvas.frame(theme.bg, [&] { Painter p{canvas, theme, elements, state}; p.settings(settings, true, light ? TempSetting::NoPawnIo : TempSetting::Outdated, true); });
         wchar_t path[MAX_PATH];
         swprintf_s(path, L"%s\\einstellungen-%s.bmp", folder, light ? L"hell" : L"dunkel");
         if (!save(canvas, path)) return 3;

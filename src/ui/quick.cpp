@@ -188,17 +188,21 @@ void Painter::quick(const Reading& r) {
     // --- Diagnose ------------------------------------------------------------------------------
     c.fill(0, kStory, kQuickSize.w, kQuickSize.h - kStory, t.well);
     Text hint;
-    if (column < 0) hint.add(tr(L"1 Punkt = 2", L"1 dot = 2")).add(kNb).add(L"s"); else hint = formatAgo(back * kStep);
+    if (column < 0) hint.add(tr(L"1 Säule = 2", L"1 column = 2")).add(kNb).add(L"s"); else hint = formatAgo(back * kStep);
     const float hintWidth = c.firstPass() ? 0 : c.textWidth(hint.c_str(), Style::Small);
     c.text(20, 438, story.title.c_str(), Style::Title, critical ? t.crit : t.ink, Align::Left, 440 - 12 - hintWidth);
+    say(20, 420, 300, 24, tr(L"Diagnose", L"Diagnosis"), story.title.c_str());
     c.text(460, 438, hint.c_str(), Style::Small, t.sec, Align::Right);
     for (int i = 0; i < 3; ++i) {
         const Story::Line& l = story.line[i];
         const float y = 452 + 25 * static_cast<float>(i);
         if (!l.text.size()) continue;
         c.icon(l.icon, 20, y, 18, 1, l.cause ? alarm : t.ink);
-        c.text(48, y + 13.5f, l.text.c_str(), Style::Body, t.ink, Align::Left, 412);
+        c.text(48, y + 13.5f, l.text.c_str(), Style::Body, t.ink, Align::Left, i < 2 ? 412.f : kLastLine);
+        say(20, y, 380, 20, l.text.c_str());
     }
+    element(436, 498, 32, 32, act::kSettings, tr(L"Einstellungen", L"Settings"));
+    c.icon(Icon::Controller, 442, 504, 18, 1, state.hover >= 0 && state.hover < e.count && e.item[state.hover].id == act::kSettings ? t.ink : t.sec);
 }
 
 } // namespace showme

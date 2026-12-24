@@ -400,6 +400,28 @@ void trayPictures() {
 
 } // namespace
 
+// Einrichten des Dienstes: die eigene EXE festhalten und kopieren; dazu der Autostart nach dem Verschieben
+void setup() {
+    wchar_t self[MAX_PATH], moved[MAX_PATH + 8], copy[MAX_PATH + 8];
+    {
+        const Handle held = holdOwnExe(self);
+        CHECK(static_cast<bool>(held));
+        swprintf_s(moved, L"%s.weg", self);
+        swprintf_s(copy, L"%s.kopie", self);
+        DeleteFileW(copy);
+        CHECK(!MoveFileExW(self, moved, 0) && GetLastError() == ERROR_SHARING_VIOLATION);
+        CHECK(copyExactly(held.get(), copy) == NO_ERROR);
+        CHECK(copyExactly(held.get(), copy) == ERROR_FILE_EXISTS);  // eine fremde Datei am Ziel wird nicht benutzt
+        WIN32_FILE_ATTRIBUTE_DATA a{}, b{};
+        CHECK(GetFileAttributesExW(self, GetFileExInfoStandard, &a) && GetFileAttributesExW(copy, GetFileExInfoStandard, &b) && a.nFileSizeLow == b.nFileSizeLow);
+        CHECK(DeleteFileW(copy));
+    }
+    CHECK(MoveFileExW(self, moved, 0) && MoveFileExW(moved, self, 0));
+    wchar_t command[MAX_PATH + 8];
+    swprintf_s(command, L"\"%s\"", self);
+    CHECK(!autostartTargetGone(command) && autostartTargetGone(L"\"X:\\gibt es nicht\\ShowMe.exe\"") && !autostartTargetGone(L"") && !autostartTargetGone(L"\"C:\\a.exe\" --open"));
+}
+
 int main() {
     settings();
     cpuTemperature();
@@ -408,6 +430,7 @@ int main() {
     formats();
     history();
     moving();
+    setup();
     rules();
     printf("%d Pruefungen, %d Fehler\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

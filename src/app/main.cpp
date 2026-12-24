@@ -41,6 +41,7 @@ public:
         window_ = CreateWindowExW(WS_EX_TOOLWINDOW, kClass, L"Show Me", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, c.hInstance, this);
         if (!window_) return 1;
         const HPOWERNOTIFY power = RegisterPowerSettingNotification(window_, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
+        repairAutostart();
         updateTray(true);
         if (!sampler_.start(window_, kSampled)) { removeTray(); return 2; }
         // Windows 11 versteckt neue Symbole. Beim allerersten Start zeigt sich Show Me deshalb einmal von selbst;
@@ -66,10 +67,11 @@ public:
     }
     void autostartToggled() override { setAutostart(!autostartEnabled()); }
     // Dienst einrichten oder entfernen. Windows fragt nach Adminrechten; bis zur Antwort wartet ein eigener Faden.
-    void cpuTempToggled() override {
+    void cpuTempToggled(bool renew) override {
         const TempSetting now = cpuTempSetting();
-        if (tempBusy_ || (now != TempSetting::On && now != TempSetting::Off)) return;
-        tempOff_ = now == TempSetting::On;
+        const bool on = now == TempSetting::On || now == TempSetting::Outdated;
+        if (tempBusy_ || (!on && now != TempSetting::Off)) return;
+        tempOff_ = on && !renew;
         const Handle worker(CreateThread(nullptr, 0, changeTemp, this, 0, nullptr));
         tempBusy_ = static_cast<bool>(worker);
     }
@@ -197,10 +199,11 @@ private:
         e.lpVerb = L"runas";
         e.lpFile = exe;
         e.lpParameters = self->tempOff_ ? kTempRemove : kTempInstall;
-        DWORD result = ERROR_FILENAME_EXCED_RANGE;
-        const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        // Offen halten, bis die Einrichtung fertig ist
+        const Handle held = holdOwnExe(exe);
+        DWORD result = held ? NO_ERROR : GetLastError();
         const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
-        if (n && n < MAX_PATH) {
+        if (held) {
             if (ShellExecuteExW(&e) && e.hProcess) {
                 WaitForSingleObject(e.hProcess, INFINITE);
                 GetExitCodeProcess(e.hProcess, &result);

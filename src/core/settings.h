@@ -20,6 +20,9 @@ struct Settings {
 // ShowMe.ini neben der EXE (portabel), sonst unter %LOCALAPPDATA%\ShowMe.
 bool autostartEnabled();
 bool setAutostart(bool on);
+// Wurde die EXE verschoben, zeigt der Eintrag ins Leere; dann gilt er für den neuen Ort.
+void repairAutostart();
+bool autostartTargetGone(const wchar_t* command);
 
 // Die Stepper der Einstellungsseite: feste Stufen, damit kein Eingabefeld nötig ist.
 enum class Step : uint8_t { InternetDown, InternetUp, Vram, Commit, GpuHot, Count };

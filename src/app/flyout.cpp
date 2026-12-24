@@ -4,6 +4,7 @@
 #include <delayimp.h>
 #include <dwmapi.h>
 #include <windowsx.h>
+#include <shellapi.h>
 #include "app/access.h"
 #include "ui/resource.h"
 
@@ -167,6 +168,7 @@ void Flyout::paint() {
     if (!canvas_.isOpen()) return;
     const Reading r(*data_, state_.focus);
     const bool autostart = state_.page == Page::Settings && autostartEnabled();
+    const bool nvidia = data_->s.gpu.vendor != Avail::Unsupported;
     const TempSetting temperature = state_.page == Page::Settings ? cpuTempSetting() : TempSetting::Off;
     bool ok = false;
     for (int attempt = 0; attempt < 2 && !ok; ++attempt) {
@@ -177,7 +179,7 @@ void Flyout::paint() {
             switch (state_.page) {
                 case Page::Quick: p.quick(r); break;
                 case Page::Detail: p.detail(r); break;
-                default: p.settings(settings_, autostart, temperature); break;
+                default: p.settings(settings_, autostart, temperature, nvidia); break;
             }
             if (!canvas_.firstPass()) if (const int k = elements_.find(keyboardId_); k >= 0) p.focusRing(elements_.item[k]);
         });
@@ -216,6 +218,7 @@ void Flyout::go(Page page, Resource r) {
     state_.page = page;
     state_.resource = r;
     state_.scroll = 0;
+    state_.copied = false;
     state_.hover = state_.column = -1;
     if (keyboardId_ >= 0) keyboardId_ = page == Page::Quick && before == Page::Detail ? act::kOpen + static_cast<int>(from) : page == Page::Quick ? act::kOpen : act::kBack;
     place();
@@ -270,8 +273,19 @@ void Flyout::invoke(int id) {
     } else if (id == act::kAutostart) {
         host_.autostartToggled();
         paint();
-    } else if (id == act::kCpuTemp) {
-        host_.cpuTempToggled();
+    } else if (id == act::kSettings) {
+        go(Page::Settings, state_.resource);
+    } else if (id == act::kCpuTemp || id == act::kCpuTempRenew) {
+        host_.cpuTempToggled(id == act::kCpuTempRenew);
+    } else if (id == act::kPawnIo) {
+        ShellExecuteW(nullptr, L"open", L"https://pawnio.eu", nullptr, nullptr, SW_SHOWNORMAL);
+    } else if (id == act::kDefaults) {
+        settings_.limits = {};
+        data_->limits = settings_.limits;
+        changed();
+    } else if (id == act::kCopyInfo) {
+        state_.copied = copyInfo();
+        paint();
     } else if (id == act::kVendor) {
         settings_.vendorAlways = !settings_.vendorAlways;
         changed();
@@ -303,14 +317,57 @@ void Flyout::moveFocus(int dx, int dy) {
             const Element& b = elements_.item[i];
             const float x = b.x + b.w / 2 - a.x - a.w / 2, y = b.y + b.h / 2 - a.y - a.h / 2;
             const float along = x * static_cast<float>(dx) + y * static_cast<float>(dy), across = std::fabs(x * static_cast<float>(dy)) + std::fabs(y * static_cast<float>(dx));
-            if (i == now || along < 1) continue;
+            if (i == now || along < 1 || b.id >= act::kInfo) continue;
             if (along + 2 * across < least) { least = along + 2 * across; best = i; }
         }
     }
     if (best < 0) return;
     keyboardId_ = elements_.item[best].id;
+    reveal();
     paint();
     if (access_) access_->focused(keyboardId_);
+}
+
+// Rollt die Seite so weit, dass das Element mit dem Tastaturfokus ganz zu sehen ist. Der Kopf steht fest.
+void Flyout::reveal() {
+    const int i = elements_.find(keyboardId_);
+    if (state_.page != Page::Detail || i < 0 || keyboardId_ < act::kDisk) return;
+    const Element& e = elements_.item[i];
+    const float low = 64, high = static_cast<float>(canvas_.height()) / canvas_.scale() - 8;
+    if (e.y < low) state_.scroll -= low - e.y;
+    else if (e.y + e.h > high) state_.scroll += e.y + e.h - high;
+}
+
+// Für Fehlerberichte: Geräte, Versionen und Grenzwerte, ohne Seriennummern, Namen des Rechners oder Programme.
+bool Flyout::copyInfo() const {
+    wchar_t text[4096], build[32]{}, release[32]{};
+    DWORD revision = 0, bytes = sizeof(build);
+    constexpr wchar_t kWindows[] = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"CurrentBuild", RRF_RT_REG_SZ, nullptr, build, &bytes);
+    bytes = sizeof(release);
+    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"DisplayVersion", RRF_RT_REG_SZ, nullptr, release, &bytes);
+    bytes = sizeof(revision);
+    RegGetValueW(HKEY_LOCAL_MACHINE, kWindows, L"UBR", RRF_RT_REG_DWORD, nullptr, &revision, &bytes);
+    const Snapshot& s = data_->s;
+    const Thresholds& l = settings_.limits;
+    int n = swprintf_s(text, L"Show Me %s\r\nWindows %s, %s.%lu\r\nCPU: %s, %d/%d\r\nRAM: %.1f GB\r\nGPU: %s, %.1f GB, PCIe %d.0 x %d\r\n", SHOWME_VERSION, release, build, revision,
+                       s.cpu.name, s.cpu.physical, s.cpu.logical, s.mem.totalGb, s.gpu.name, s.gpu.vramGb, s.gpu.pcieGen, s.gpu.pcieWidth);
+    for (int i = 0; i < s.diskCount; ++i)
+        n += swprintf_s(text + n, std::size(text) - static_cast<size_t>(n), L"%s: %s, %s, %.0f GB\r\n", tr(L"Laufwerk", L"Drive"), s.disk[i].name, s.disk[i].nvme ? L"NVMe" : s.disk[i].ssd ? L"SSD" : L"HDD", s.disk[i].sizeGb);
+    for (int i = 0; i < s.netCount; ++i)
+        n += swprintf_s(text + n, std::size(text) - static_cast<size_t>(n), L"%s: %s, %.0f/%.0f Mbit/s\r\n", tr(L"Netz", L"Network"), s.net[i].device, s.net[i].linkDown, s.net[i].linkUp);
+    n += swprintf_s(text + n, std::size(text) - static_cast<size_t>(n), L"%s: VRAM %.0f %%, Commit %.0f %%, GPU %.0f °C, Internet %.0f/%.0f Mbit/s\r\n", tr(L"Grenzwerte", L"Limits"),
+                    l.vramPercent, l.commitPercent, l.gpuHotC, l.internetDownMbit, l.internetUpMbit);
+    const HGLOBAL block = GlobalAlloc(GMEM_MOVEABLE, (static_cast<size_t>(n) + 1) * sizeof(wchar_t));
+    if (!block) return false;
+    if (void* const to = GlobalLock(block)) { memcpy(to, text, (static_cast<size_t>(n) + 1) * sizeof(wchar_t)); GlobalUnlock(block); }
+    bool done = false;
+    if (OpenClipboard(window_)) {
+        done = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, block);
+        CloseClipboard();
+    }
+    if (!done) GlobalFree(block);
+    return done;
 }
 
 void Flyout::key(WPARAM k) {
@@ -326,7 +383,10 @@ void Flyout::key(WPARAM k) {
         case VK_TAB: {
             if (!elements_.count) break;
             const int now = elements_.find(keyboardId_), step = GetKeyState(VK_SHIFT) < 0 ? elements_.count - 1 : 1;
-            keyboardId_ = elements_.item[now < 0 ? 0 : (now + step) % elements_.count].id;
+            int next = now < 0 ? 0 : (now + step) % elements_.count;
+            for (int i = 0; i < elements_.count && elements_.item[next].id >= act::kInfo; ++i) next = (next + step) % elements_.count;
+            keyboardId_ = elements_.item[next].id;
+            reveal();
             paint();
             if (access_) access_->focused(keyboardId_);
             break;

@@ -42,6 +42,7 @@ struct Finding {
     int64_t since = 0;           // Sekunde, in der der Zustand begann (nicht: erkannt wurde)
     int device = -1;             // Laufwerk oder Adapter
     float value = kMissing;      // Messwert der Ursache
+    bool ramFull = false;        // nur MemoryPressure: belegter RAM ist der Auslöser, sonst die Speicherzusage
     float before = kMissing, after = kMissing;  // Folge: z. B. GPU-Last vorher und jetzt
 };
 

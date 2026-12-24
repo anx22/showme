@@ -12,6 +12,8 @@ namespace {
 
 constexpr wchar_t kSection[] = L"ShowMe";
 constexpr wchar_t kRun[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+// Hier vermerkt Windows, wenn der Eintrag im Task-Manager abgeschaltet wurde: erstes Byte ungerade.
+constexpr wchar_t kApproved[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
 
 struct Field { const wchar_t* key; float Thresholds::*value; float low, high; };
 constexpr Field kFields[] = {
@@ -23,8 +25,6 @@ constexpr Field kFields[] = {
     {L"NetzProzent", &Thresholds::netPercent, 10, 100},
     {L"InternetLadenMbit", &Thresholds::internetDownMbit, 0, 100000},
     {L"InternetSendenMbit", &Thresholds::internetUpMbit, 0, 100000}};
-
-bool exists(const wchar_t* path) { return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
 
 void besideExe(wchar_t (&path)[MAX_PATH]) {
     const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
@@ -45,10 +45,15 @@ void inProfile(wchar_t (&path)[MAX_PATH], bool create) {
 } // namespace
 
 void Settings::load() {
-    wchar_t path[MAX_PATH];
+    // Liegen beide Dateien vor, gilt die neuere: neben der EXE darf vielleicht nicht geschrieben werden.
+    wchar_t path[MAX_PATH], other[MAX_PATH];
     besideExe(path);
-    if (!exists(path)) inProfile(path, false);
-    if (!exists(path)) return;
+    inProfile(other, false);
+    WIN32_FILE_ATTRIBUTE_DATA a{}, b{};
+    const bool here = path[0] && GetFileAttributesExW(path, GetFileExInfoStandard, &a);
+    const bool there = other[0] && GetFileAttributesExW(other, GetFileExInfoStandard, &b);
+    if (!here && !there) return;
+    if (!here || (there && CompareFileTime(&b.ftLastWriteTime, &a.ftLastWriteTime) > 0)) wcscpy_s(path, other);
     appIcon = std::clamp(static_cast<int>(GetPrivateProfileIntW(kSection, L"AppIcon", 0, path)), 0, 3);
     vendorAlways = GetPrivateProfileIntW(kSection, L"NvidiaImmer", 0, path) != 0;
     notify = GetPrivateProfileIntW(kSection, L"Meldungen", 1, path) != 0;
@@ -89,7 +94,10 @@ bool autostartEnabled() {
     if (RegGetValueW(HKEY_CURRENT_USER, kRun, kSection, RRF_RT_REG_SZ, nullptr, value, &bytes) != ERROR_SUCCESS) return false;
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     swprintf_s(wanted, L"\"%s\"", exe);
-    return _wcsicmp(value, wanted) == 0;
+    if (_wcsicmp(value, wanted) != 0) return false;
+    uint8_t mark[32]{};
+    bytes = sizeof(mark);
+    return RegGetValueW(HKEY_CURRENT_USER, kApproved, kSection, RRF_RT_REG_BINARY, nullptr, mark, &bytes) != ERROR_SUCCESS || !(mark[0] & 1);
 }
 
 bool setAutostart(bool on) {
@@ -100,6 +108,7 @@ bool setAutostart(bool on) {
     wchar_t exe[MAX_PATH], value[MAX_PATH + 8];
     if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return false;
     const int n = swprintf_s(value, L"\"%s\"", exe);
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, kApproved, kSection);  // eine frühere Abschaltung gilt nach diesem Klick nicht mehr
     return RegSetKeyValueW(HKEY_CURRENT_USER, kRun, kSection, REG_SZ, value, static_cast<DWORD>((n + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
 }
 

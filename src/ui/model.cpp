@@ -154,7 +154,7 @@ Text headline(const Snapshot& s, const Diagnosis& d) {
             case Rule::GpuHardware: return t.add(L"Hardware-Schutz senkt den GPU-Takt");
             case Rule::CpuLimited: return t.add(L"CPU wird gebremst");
             case Rule::VramFull: return t.add(L"VRAM voll, die GPU wartet auf Daten");
-            case Rule::MemoryPressure: return t.add(f.evidence == Evidence::Confirmed ? L"RAM voll, Windows lagert aus" : L"Speicherzusage fast ausgeschöpft");
+            case Rule::MemoryPressure: return t.add(f.ramFull ? L"RAM voll, Windows lagert aus" : L"Speicherzusage fast ausgeschöpft");
             case Rule::DiskSlow: return drive(s, f.device).add(L" kommt nicht hinterher");
             case Rule::CpuSingleCore: return t.add(L"Ein CPU-Kern am Anschlag, die GPU wartet");
             case Rule::NetErrors: return t.add(L"Das Netzwerk verliert Pakete");
@@ -271,11 +271,11 @@ Story describe(const Reading& r) {
                 st.sentence.add(L"Windows kann kaum noch Speicher zusagen. Programme schließen, bevor sie abstürzen.");
                 break;
             case Rule::MemoryPressure:
-                percent(cause(Icon::Ram).add(f.evidence == Evidence::Confirmed ? L"RAM seit " : L"Commit seit ").add(age.c_str()).add(L" bei "), f.value);
-                if (f.evidence == Evidence::Confirmed) line(1, Icon::Disk).number(f.after, 0).add(L" Seiten je Sekunde vom Laufwerk nachgeladen");
+                percent(cause(Icon::Ram).add(f.ramFull ? L"RAM seit " : L"Commit seit ").add(age.c_str()).add(L" bei "), f.value);
+                if (f.ramFull) line(1, Icon::Disk).number(f.after, 0).add(L" Seiten je Sekunde vom Laufwerk nachgeladen");
                 else line(1, Icon::Ram).add(formatGb(s.mem.commitLimitGb - s.mem.commitGb).c_str()).add(L" bis zur Grenze");
                 consumer(2, By::Memory);
-                st.sentence.add(f.evidence == Evidence::Confirmed ? L"Windows ersetzt fehlenden RAM durch das Laufwerk. Das bremst alle Programme." : L"Wird die Grenze erreicht, scheitern neue Speicheranforderungen.");
+                st.sentence.add(f.ramFull ? L"Windows ersetzt fehlenden RAM durch das Laufwerk. Das bremst alle Programme." : L"Wird die Grenze erreicht, scheitern neue Speicheranforderungen.");
                 break;
             case Rule::DiskSlow:
                 cause(Icon::Disk).add(L"Seit ").add(age.c_str()).add(L" durchgehend beschäftigt");

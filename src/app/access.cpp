@@ -7,7 +7,7 @@ namespace showme {
 namespace {
 
 // Ein bedienbares Element. Es merkt sich nur die Kennung und sieht bei jeder Frage neu nach.
-class Part final : public IRawElementProviderSimple, public IRawElementProviderFragment, public IInvokeProvider, public IValueProvider, public ISelectionItemProvider {
+class Part final : public IRawElementProviderSimple, public IRawElementProviderFragment, public IInvokeProvider, public IValueProvider, public ISelectionItemProvider, public IToggleProvider {
 public:
     Part(Access& root, int id) : root_(root), id_(id) { root_.AddRef(); }
 
@@ -17,6 +17,7 @@ public:
         else if (id == __uuidof(IInvokeProvider)) *out = static_cast<IInvokeProvider*>(this);
         else if (id == __uuidof(IValueProvider)) *out = static_cast<IValueProvider*>(this);
         else if (id == __uuidof(ISelectionItemProvider)) *out = static_cast<ISelectionItemProvider*>(this);
+        else if (id == __uuidof(IToggleProvider)) *out = static_cast<IToggleProvider*>(this);
         else { *out = nullptr; return E_NOINTERFACE; }
         AddRef();
         return S_OK;
@@ -32,6 +33,7 @@ public:
         if (p == UIA_InvokePatternId) *out = static_cast<IInvokeProvider*>(this);
         else if (p == UIA_ValuePatternId && e->value.size()) *out = static_cast<IValueProvider*>(this);
         else if (p == UIA_SelectionItemPatternId && selectable()) *out = static_cast<ISelectionItemProvider*>(this);
+        else if (p == UIA_TogglePatternId && toggles()) *out = static_cast<IToggleProvider*>(this);
         if (*out) AddRef();
         return S_OK;
     }
@@ -95,7 +97,9 @@ public:
     IFACEMETHODIMP SetValue(LPCWSTR) override { return UIA_E_NOTSUPPORTED; }
     IFACEMETHODIMP get_Value(BSTR* out) override { const Element* e = element(); *out = SysAllocString(e ? e->value.c_str() : L""); return S_OK; }
     IFACEMETHODIMP get_IsReadOnly(BOOL* out) override { *out = TRUE; return S_OK; }
-    IFACEMETHODIMP Select() override { return Invoke(); }
+    IFACEMETHODIMP Toggle() override { return Invoke(); }
+    IFACEMETHODIMP get_ToggleState(ToggleState* out) override { const Element* e = element(); *out = e && e->selected ? ToggleState_On : ToggleState_Off; return S_OK; }
+    IFACEMETHODIMP Select() override { const Element* e = element(); return e && e->selected ? S_OK : Invoke(); }
     IFACEMETHODIMP AddToSelection() override { return UIA_E_INVALIDOPERATION; }
     IFACEMETHODIMP RemoveFromSelection() override { return UIA_E_INVALIDOPERATION; }
     IFACEMETHODIMP get_IsSelected(BOOL* out) override { const Element* e = element(); *out = e && e->selected; return S_OK; }
@@ -105,7 +109,11 @@ private:
     ~Part() { root_.Release(); }
     int index() const { return root_.owner() ? root_.owner()->elements().find(id_) : -1; }
     const Element* element() const { const int i = index(); return i < 0 ? nullptr : &root_.owner()->elements().item[i]; }
-    bool selectable() const { return id_ >= act::kMinute; }
+    bool toggles() const { return id_ == act::kAutostart || id_ == act::kVendor || id_ == act::kNotify || (id_ >= act::kExtra && id_ < act::kExtra + kResources); }
+    bool selectable() const {
+        return id_ == act::kMinute || id_ == act::kTenMinutes || (id_ >= act::kDisk && id_ < act::kDisk + kMaxDisks) ||
+               (id_ >= act::kNet && id_ < act::kNet + kMaxNets) || (id_ >= act::kAppIcon && id_ < act::kAppIcon + 4);
+    }
 
     Access& root_;
     const int id_;

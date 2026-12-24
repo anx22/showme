@@ -41,7 +41,7 @@ public:
         const HPOWERNOTIFY power = RegisterPowerSettingNotification(window_, &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         updateTray(true);
         if (!sampler_.start(window_, kSampled)) { removeTray(); return 2; }
-        if (command == kOpen) flyout_.open(Page::Quick);
+        if (command == kOpen || command == kSettings) flyout_.open(command == kOpen ? Page::Quick : Page::Settings);
         MSG m;
         while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
         flyout_.close();
@@ -127,6 +127,10 @@ private:
     void tray(UINT event, int x, int y) {
         switch (event) {
             case NIN_SELECT: case NIN_KEYSELECT: {
+                // Die Eingabetaste meldet sich zweimal, die Leertaste einmal.
+                const ULONGLONG now = GetTickCount64();
+                if (event == NIN_KEYSELECT && now - keyAt_ < 400) break;
+                if (event == NIN_KEYSELECT) keyAt_ = now;
                 // Der Klick aufs Icon hat das offene Fenster gerade schon durch Fokusverlust geschlossen.
                 const bool justClosed = GetTickCount64() - flyout_.closedByFocusAt() < 400;
                 if (flyout_.isOpen()) flyout_.close(); else if (!justClosed || event == NIN_KEYSELECT) flyout_.open(Page::Quick);
@@ -176,8 +180,8 @@ private:
         Finding alarm{};
         sampler_.read([&](const Snapshot& s, const History& h, const Analyzer& a, const ProcessScanner&) {
             const Diagnosis& d = a.current();
-            if (h.newest() >= 0) main = dominant_.update(s, d);
-            for (int i = 0; i < kResources; ++i) load[i] = h.newest() < 0 ? kMissing : trayLoad(s, static_cast<Resource>(i));
+            if (h.newest() >= 0) main = dominant_.update(s, d, settings_.limits);
+            for (int i = 0; i < kResources; ++i) load[i] = h.newest() < 0 ? kMissing : trayLoad(s, static_cast<Resource>(i), settings_.limits);
             if (d.finding.severity != Severity::None) { cause = causeOf(d.finding.rule); alarm = d.finding; }
         });
         if (alarm.severity == Severity::Warning) state = TrayState::Warning;
@@ -216,6 +220,8 @@ private:
         }
         if (!s.added) {
             d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
+            // TaskbarCreated kommt auch, wenn sich nur die Skalierung ändert und das alte Symbol noch steht.
+            Shell_NotifyIconW(NIM_DELETE, &d);
             // Beim Anmelden kann die Taskleiste noch fehlen; dann folgt TaskbarCreated oder die nächste Messung.
             s.added = Shell_NotifyIconW(NIM_ADD, &d) != FALSE;
             if (s.added) Shell_NotifyIconW(NIM_SETVERSION, &d);
@@ -246,10 +252,10 @@ private:
         sampler_.read([&](const Snapshot& s, const History& h, const Analyzer& a, const ProcessScanner&) {
             if (sampler_.paused()) title.add(L"Messung angehalten"); else if (h.newest() < 0) title.add(L"Messung startet"); else title = headline(s, a.current());
             auto part = [&](const wchar_t* name, float v) { if (has(v)) values.add(values.size() ? L", " : L"").add(name).add(L" ").percent(v).add(L" %"); };
-            part(L"CPU", trayLoad(s, Resource::Cpu));
-            part(L"GPU", trayLoad(s, Resource::Gpu));
-            part(L"RAM", trayLoad(s, Resource::Ram));
-            part(L"VRAM", trayLoad(s, Resource::Vram));
+            part(L"CPU", trayLoad(s, Resource::Cpu, settings_.limits));
+            part(L"GPU", trayLoad(s, Resource::Gpu, settings_.limits));
+            part(L"RAM", trayLoad(s, Resource::Ram, settings_.limits));
+            part(L"VRAM", trayLoad(s, Resource::Vram, settings_.limits));
         });
         for (int i = 0; i <= kResources; ++i) {
             if (!slot_[i].added) continue;
@@ -265,7 +271,7 @@ private:
         const int key = static_cast<int>(f.rule) * 100 + f.device + 1;
         const ULONGLONG now = GetTickCount64();
         if (key == toldKey_ && (f.since == toldSince_ || now - toldAt_ < 600000)) return;
-        toldKey_ = key; toldSince_ = f.since; toldAt_ = now;
+        if (!slot_[kResources].added) return;
         Text title;
         sampler_.read([&](const Snapshot& s, const History&, const Analyzer& a, const ProcessScanner&) { title = headline(s, a.current()); });
         NOTIFYICONDATAW d = base(kMain);
@@ -275,7 +281,7 @@ private:
         d.hBalloonIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_CHIP + settings_.appIcon), IMAGE_ICON, px, px, 0));
         StringCchCopyW(d.szInfoTitle, std::size(d.szInfoTitle), title.c_str());
         StringCchCopyW(d.szInfo, std::size(d.szInfo), L"Ein Klick auf das Symbol zeigt Ursache und Folge.");
-        Shell_NotifyIconW(NIM_MODIFY, &d);
+        if (Shell_NotifyIconW(NIM_MODIFY, &d)) { toldKey_ = key; toldSince_ = f.since; toldAt_ = now; }
         if (d.hBalloonIcon) DestroyIcon(d.hBalloonIcon);
     }
 
@@ -287,7 +293,7 @@ private:
     Dominant dominant_;
     Slot slot_[kResources + 1];
     TrayPicture scratch_;
-    ULONGLONG tipAt_ = 0, toldAt_ = 0;
+    ULONGLONG tipAt_ = 0, toldAt_ = 0, keyAt_ = 0;
     int toldKey_ = -1, trimIn_ = 0;
     int64_t toldSince_ = -1;
 };

@@ -113,10 +113,11 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
         const float faults = mean(h, Metric::MemHardFaults, 10), out = mean(h, Metric::MemPageOut, 10);
         const bool paging = over(faults, 1000) || (over(faults, 200) && over(out, 200));
         const bool still = over(faults, 200) || over(out, 200);
+        const bool ramFull = over(used, 90) && (paging || still);
         judge(Rule::MemoryPressure, t, (over(used, 94) && paging) || over(commit, L.commitPercent),
               (over(used, 90) && still) || over(commit, L.commitPercent - 3), 5, 15,
-              {.severity = Severity::Warning, .evidence = paging ? Evidence::Confirmed : Evidence::Likely,
-               .value = over(used, 94) ? used : commit, .after = faults});
+              {.severity = Severity::Warning, .evidence = ramFull && paging ? Evidence::Confirmed : Evidence::Likely,
+               .value = ramFull ? used : commit, .ramFull = ramFull, .after = faults});
     }
 
     // --- Drosselung ------------------------------------------------------------------------

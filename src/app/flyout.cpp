@@ -47,7 +47,8 @@ bool Flyout::open(Page page) {
     theme_ = windowTheme();
     state_ = {};
     state_.page = page;
-    keyboardId_ = -1;
+    keyboardId_ = band_ = -1;
+    tracking_ = false;
     CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kClass, L"Show Me", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), this);
     if (!window_) { data_.reset(); return false; }
     applyFrame();
@@ -112,9 +113,10 @@ void Flyout::copyData() {
     const Focus next = followBusiest(*data_, state_.focus);
     if (!state_.pinnedDisk || state_.focus.disk >= data_->s.diskCount) { state_.focus.disk = next.disk; state_.pinnedDisk = false; }
     if (!state_.pinnedNet || state_.focus.net >= data_->s.netCount) { state_.focus.net = next.net; state_.pinnedNet = false; }
-    // Ein Befund zeigt auf ein bestimmtes Laufwerk; dieses steht dann im Bild.
+    // Ein Befund zeigt auf ein bestimmtes Laufwerk oder einen Adapter; dieser steht dann im Bild.
     const Finding& f = data_->d.finding;
     if (f.severity != Severity::None && causeOf(f.rule) == Resource::Disk && f.device >= 0 && f.device < data_->s.diskCount && !state_.pinnedDisk) state_.focus.disk = f.device;
+    if (f.severity != Severity::None && f.rule == Rule::NetErrors && f.device >= 0 && f.device < data_->s.netCount && !state_.pinnedNet) state_.focus.net = f.device;
 }
 
 // Größe und Ort: 12 vom Rand der Arbeitsfläche, an der Seite der Taskleiste, über dem Icon.

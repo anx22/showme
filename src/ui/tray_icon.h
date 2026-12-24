@@ -17,12 +17,13 @@ struct TrayPicture {
     HICON icon() const;
 };
 
-float trayLoad(const Snapshot& s, Resource r);
+// Netz: Anteil an der eingestellten Internetbandbreite, sonst an der Verbindung.
+float trayLoad(const Snapshot& s, Resource r, const Thresholds& limits);
 
 // Wechselt erst, wenn eine andere Ressource drei Sekunden lang mindestens zehn Punkte höher liegt.
 class Dominant {
 public:
-    Resource update(const Snapshot& s, const Diagnosis& d);
+    Resource update(const Snapshot& s, const Diagnosis& d, const Thresholds& limits);
 private:
     Resource now_ = Resource::Cpu, rival_ = Resource::Count;
     int64_t rivalSince_ = 0;

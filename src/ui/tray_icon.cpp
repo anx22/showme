@@ -97,7 +97,7 @@ HICON TrayPicture::icon() const {
     return icon;
 }
 
-float trayLoad(const Snapshot& s, Resource r) {
+float trayLoad(const Snapshot& s, Resource r, const Thresholds& limits) {
     float best = kMissing;
     auto up = [&](float v) { if (has(v) && (!has(best) || v > best)) best = v; };
     switch (r) {
@@ -110,20 +110,22 @@ float trayLoad(const Snapshot& s, Resource r) {
         case Resource::Net:
             for (int n = 0; n < s.netCount; ++n) {
                 if (s.net[n].tunnel) continue;
-                if (s.net[n].linkDown > 0) up(static_cast<float>(100 * s.value[idx(n, NetMetric::Down)] / s.net[n].linkDown));
-                if (s.net[n].linkUp > 0) up(static_cast<float>(100 * s.value[idx(n, NetMetric::Up)] / s.net[n].linkUp));
+                const double down = limits.internetDownMbit > 0 ? limits.internetDownMbit : s.net[n].linkDown;
+                const double send = limits.internetUpMbit > 0 ? limits.internetUpMbit : s.net[n].linkUp;
+                if (down > 0) up(static_cast<float>(100 * s.value[idx(n, NetMetric::Down)] / down));
+                if (send > 0) up(static_cast<float>(100 * s.value[idx(n, NetMetric::Up)] / send));
             }
             return best;
         default: return kMissing;
     }
 }
 
-Resource Dominant::update(const Snapshot& s, const Diagnosis& d) {
+Resource Dominant::update(const Snapshot& s, const Diagnosis& d, const Thresholds& limits) {
     if (d.finding.severity != Severity::None) { rival_ = Resource::Count; return now_ = causeOf(d.finding.rule); }
     if (d.load == Load::Idle) { rival_ = Resource::Count; return now_ = Resource::Cpu; }
     // Belegter Speicher ist normal und zählt erst, wenn er knapp wird.
     auto weight = [&](Resource r) {
-        const float v = trayLoad(s, r);
+        const float v = trayLoad(s, r, limits);
         return !has(v) || ((r == Resource::Ram || r == Resource::Vram) && v < 90) ? 0.f : v;
     };
     Resource best = Resource::Cpu;

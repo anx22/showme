@@ -61,6 +61,11 @@ void history() {
     CHECK(h->at(0, 0) == 3 && h->window(0, History::kSeconds).count == 1);
     for (int s = 5001; s < 7000; ++s) { v[0] = static_cast<float>(s); h->push(s, 1, v); }
     CHECK(h->at(0, 599) == 6999 - 599 && !has(h->at(0, 600)));
+    float load[2] = {50, 60};
+    h->pushCores(6999, 1, load, 2);
+    CHECK(h->core(1, 0) == 60 && !has(h->core(1, 1)));
+    h->push(7000, 1, v);                            // Kernwerte fehlen: sie dürfen nicht als aktuell gelten
+    CHECK(!has(h->core(1, 0)) && h->core(1, 1) == 60);
     h->forget(0);
     CHECK(!has(h->at(0, 0)) && has(h->at(1, 0)));
 }
@@ -155,6 +160,13 @@ void rules() {
         const Diagnosis& d = b->run(10);
         CHECK(d.finding.rule == Rule::MemoryExhausted && d.finding.severity == Severity::Critical && d.active == 2);
     }
+    {   // Hohe Speicherzusage bei freiem RAM darf nicht als voller RAM gelten, auch wenn gerade geladen wird
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::MemUsed) = 60; b->s.at(Metric::MemCommit) = 93; b->s.at(Metric::MemHardFaults) = 3000;
+        const Finding& f = b->run(20).finding;
+        CHECK(f.rule == Rule::MemoryPressure && !f.ramFull && f.evidence == Evidence::Likely && f.value == 93);
+        b->s.at(Metric::MemUsed) = 97; b->run(10);
+        CHECK(f.ramFull && f.value == 97);
+    }
     {   // Netz: volle Leitung ist produktiv, Internetbandbreite geht vor
         auto b = std::make_unique<Bench>(); b->s.value[idx(0, NetMetric::Down)] = 240;
         CHECK(b->run(20).load != Load::Net);
@@ -193,7 +205,8 @@ void trayChoice() {
     Snapshot s; s.clear(); s.diskCount = s.netCount = 0;
     Diagnosis d; d.load = Load::Normal;
     Dominant pick;
-    auto at = [&](int64_t slot) { s.slot = slot; return pick.update(s, d); };
+    Thresholds limits;
+    auto at = [&](int64_t slot) { s.slot = slot; return pick.update(s, d, limits); };
     s.at(Metric::CpuTotal) = 40; s.at(Metric::Gpu3D) = 45;
     for (int i = 0; i < 10; ++i) CHECK(at(i) == Resource::Cpu);       // fünf Punkte Vorsprung reichen nicht
     s.at(Metric::Gpu3D) = 90;
@@ -204,6 +217,11 @@ void trayChoice() {
     CHECK(at(20) == Resource::Ram);                                   // ein Befund gilt sofort
     d.finding.severity = Severity::None; d.load = Load::Idle;
     CHECK(at(21) == Resource::Cpu);
+    s.netCount = 1; s.net[0].linkDown = s.net[0].linkUp = 1000;        // die Internetbandbreite geht vor
+    s.value[idx(0, NetMetric::Down)] = 95; s.value[idx(0, NetMetric::Up)] = 1;
+    CHECK(trayLoad(s, Resource::Net, limits) < 10);
+    limits.internetDownMbit = 100;
+    CHECK(trayLoad(s, Resource::Net, limits) == 95);
 }
 
 // Das Bild muss in jeder Größe und jedem Zustand innerhalb der Fläche liegen und bei mehr Last voller werden.

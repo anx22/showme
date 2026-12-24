@@ -96,8 +96,8 @@ void NetworkSensor::sample(Snapshot& s) {
             s.value[idx(i, NetMetric::Down)] = down;
             s.value[idx(i, NetMetric::Up)] = up;
             n.errorsPerSec = static_cast<float>(static_cast<double>(errors - st.errors) / seconds);
-            s.value[idx(i, NetMetric::Errors)] = n.errorsPerSec;
             n.discardsPerSec = static_cast<float>(static_cast<double>(discards - st.discards) / seconds);
+            s.value[idx(i, NetMetric::Errors)] = n.errorsPerSec + n.discardsPerSec;
             n.errors = errors - st.errorsBase;
             n.discards = discards - st.discardsBase;
             if (!has(n.peakDown) || down > n.peakDown) n.peakDown = down;

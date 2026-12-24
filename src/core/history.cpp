@@ -20,8 +20,10 @@ void History::pushCores(int64_t slot, int covers, const float* percent, int coun
 }
 
 float History::core(int cpu, int age) const {
-    if (age < 0 || age >= kCoreSeconds || coresNewest_ - age < 0) return kMissing;
-    const uint8_t v = cores_[(coresNewest_ - age) % kCoreSeconds][cpu];
+    // Gezählt wird wie bei allen Werten ab der neuesten Messung, auch wenn die Kerne darin fehlen.
+    const int64_t slot = newest_ - age;
+    if (age < 0 || slot < 0 || slot > coresNewest_ || slot <= coresNewest_ - kCoreSeconds) return kMissing;
+    const uint8_t v = cores_[slot % kCoreSeconds][cpu];
     return v == 255 ? kMissing : static_cast<float>(v);
 }
 

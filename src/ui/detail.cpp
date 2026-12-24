@@ -257,8 +257,9 @@ struct Sheet {
             Text name;
             name.add(q.name);
             if (q.instances > 1) name.add(L" (").number(q.instances, 0).add(L")");
-            label(374, y, name.c_str(), st, t.ink, Align::Left, 108);
-            label(530, y, a(q).c_str(), Style::Body, t.ink, Align::Right);
+            const Text value = a(q);
+            label(374, y, name.c_str(), st, t.ink, Align::Left, 530 - 10 - c.textWidth(value.c_str(), Style::Body) - 374);
+            label(530, y, value.c_str(), Style::Body, t.ink, Align::Right);
             if (unitGb) {
                 const double gb = by == ProcessScanner::By::Memory ? q.memGb : q.vramGb;
                 for (int g = 0; g < 16 && g * unitGb < gb; ++g)
@@ -304,7 +305,7 @@ void Sheet::gpu() {
     Text sub;
     const float rx = r.value(Metric::GpuPcieRx), tx = r.value(Metric::GpuPcieTx);
     node(24, Resource::Pcie, L"PCIe", r.load(Resource::Pcie), withUnit(has(rx) && has(tx) ? std::max(rx, tx) : kMissing, 1, L"GB/s"), false,
-         g.vendor == Avail::Unsupported ? L"nur mit NVIDIA-Treiber" : L"kein Messwert");
+         g.vendor == Avail::Unsupported ? L"nur mit NVIDIA-Treiber" : g.vendor == Avail::Pending ? L"wird gemessen" : L"kein Messwert");
     node(226, Icon::Copy, L"Copy", r.value(Metric::GpuCopy), sub.add(L"Kopiereinheit"), L"kein Messwert");
     const float usedGb = r.value(Metric::GpuVramGb);
     node(428, Resource::Vram, L"VRAM", r.load(Resource::Vram), withUnit(has(usedGb) ? std::max(0.0, g.vramGb - usedGb) : kMissing, 1, L"GB frei"), story.cause == Resource::Vram);

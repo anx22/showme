@@ -20,7 +20,7 @@ constexpr Cell kCells[] = {{Resource::Vram, 0, false}, {Resource::Gpu, 0, true},
 // Nebenangabe unter dem Namen für den Moment `age`
 Text subline(const Reading& r, Resource res, int age, bool known) {
     Text t;
-    if (!known) return t.add(L"kein Messwert");
+    if (!known) return t.add(res == Resource::Pcie && r.v.s.gpu.vendor == Avail::Pending ? L"wird gemessen" : L"kein Messwert");
     const Snapshot& s = r.v.s;
     auto pair = [&](double a, double b, int decimalsB, const wchar_t* unit) {
         return t.number(a, 1).add(kNb).add(L"/").add(kNb).number(b, decimalsB).add(kNb).add(unit);
@@ -82,8 +82,8 @@ void Painter::quick(const Reading& r) {
         const bool known = has(now), cause = story.cause == q.r;
         const bool causeNow = cause && age <= story.causeAge;
         const Text sub = subline(r, q.r, age, known);
-        if (Element* el = element(edge, y - 5, 240, 100, id, name.c_str())) spoken(*el, r, q.r, now, sub, story);
-        if (state.hover >= 0 && state.hover < e.count && e.item[state.hover].id == id) c.fill(edge, y - 5, 240, 100, t.well);
+        if (Element* el = element(edge, y - 12, 240, 100, id, name.c_str())) spoken(*el, r, q.r, now, sub, story);
+        if (state.hover >= 0 && state.hover < e.count && e.item[state.hover].id == id) c.fill(edge, y - 12, 240, 100, t.well);
 
         const Color data = dataColor(t, q.r);
         c.resourceIcon(q.r, q.right ? 260.f : 176.f, y, 44, causeNow ? alarm : data, known, t);

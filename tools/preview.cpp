@@ -1,0 +1,171 @@
+// Zeichnet die Fenster ohne Oberfläche in BMP-Dateien, mit erfundenen Beispielwerten.
+// Dient dem Abgleich mit dem Entwurf bei allen Skalierungen; die Werte stammen nie aus einer Messung.
+//   showme_preview <Ordner> [Prozent] [Namensteil]
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cwchar>
+#include <memory>
+#include "ui/tray_icon.h"
+#include "ui/view.h"
+
+using namespace showme;
+
+namespace {
+
+enum class Scene { Vram, Full, Idle, Lost, Critical, Fresh };
+
+void fillScene(ViewData& v, Scene scene) {
+    Snapshot& s = v.s;
+    wcscpy_s(s.cpu.name, L"Beispiel-CPU"); s.cpu.logical = 12; s.cpu.physical = 6; s.cpu.baseMhz = 3700;
+    s.cpu.load = s.cpu.clock = s.cpu.power = Avail::Ok;
+    s.mem = {128, 49.8, 92, 160, Avail::Ok};
+    wcscpy_s(s.gpu.name, L"Beispiel-GPU"); s.gpu.vramGb = 16; s.gpu.powerLimitW = 320; s.gpu.tempLimitC = 84; s.gpu.maxClockMhz = 3000;
+    s.gpu.pcieGen = s.gpu.pcieGenMax = 4; s.gpu.pcieWidth = 16; s.gpu.pcieTheoretical = 31.5f; s.gpu.pciePeak = 25.8f; s.gpu.computeSeparate = true;
+    s.gpu.engines = s.gpu.vendor = scene == Scene::Lost ? Avail::Failed : Avail::Ok;
+    s.diskCount = 3; s.netCount = 1;
+    constexpr const wchar_t* letters[] = {L"C:", L"D:", L"E: F:"};
+    for (int d = 0; d < 3; ++d) {
+        DiskInfo& k = s.disk[d];
+        k.number = d; wcscpy_s(k.name, L"Beispiel-SSD 2TB"); wcscpy_s(k.letters, letters[d]); k.sizeGb = 2000; k.freeGb = 460 + 300 * d; k.ssd = k.nvme = d < 2;
+        k.tempC = d < 2 ? 52.f : kMissing; k.tempWarnC = 82; k.tempCritC = 85; k.wearPercent = 7; k.sparePercent = 100; k.theoreticalMBs = d < 2 ? 7877.f : kMissing;
+        k.peakReadMBs = 5200; k.peakWriteMBs = 3100; k.io = k.health = Avail::Ok;
+    }
+    NetInfo& n = s.net[0];
+    wcscpy_s(n.name, L"Ethernet"); wcscpy_s(n.device, L"Beispiel-Adapter"); n.linkDown = n.linkUp = 1000; n.peakDown = 640; n.peakUp = 80; n.state = Avail::Ok;
+
+    const bool vram = scene == Scene::Vram, full = scene == Scene::Full, idle = scene == Scene::Idle;
+    for (int t = 0; t < 600; ++t) {
+        const int age = 599 - t;
+        const float wave = std::sin(static_cast<float>(t) * 0.7f), slow = std::sin(static_cast<float>(t) * 0.13f);
+        const bool after = vram && age <= 22;
+        s.clear();
+        auto set = [&](Metric m, float x) { s.at(m) = x; };
+        set(Metric::CpuTotal, idle ? 3 + wave : 23 + 2 * wave); set(Metric::CpuMaxCore, idle ? 9.f : 71.f);
+        set(Metric::CpuClock, 4400 + 80 * wave); set(Metric::CpuEffective, idle ? 300.f : 1900.f); set(Metric::CpuPower, idle ? 32.f : 71 + 3 * wave); set(Metric::CpuLimit, 100);
+        set(Metric::MemUsed, scene == Scene::Critical ? 97.f : 61.f); set(Metric::MemUsedGb, 78.2f); set(Metric::MemCommit, scene == Scene::Critical ? 99.f : 57.f);
+        set(Metric::MemHardFaults, 40 + 30 * wave); set(Metric::MemPageOut, 0);
+        if (scene != Scene::Lost || age > 18) {
+            set(Metric::Gpu3D, idle ? 1.f : 4.f); set(Metric::GpuCompute, idle ? 0.f : after ? std::max(58.f, 98 - 8 * static_cast<float>(22 - age)) + 3 * wave : 98 + wave);
+            set(Metric::GpuCopy, after ? 36.f : 8.f); set(Metric::GpuEncode, 0); set(Metric::GpuDecode, 0);
+            const float p = vram ? std::min(98.f, 75 + 23 * static_cast<float>(std::max(0, 60 - age)) / 38) : idle ? 9.f : 74.f;
+            set(Metric::GpuVram, p); set(Metric::GpuVramGb, p * 0.16f); set(Metric::GpuSharedGb, 0.4f); set(Metric::GpuMemCtl, after ? 44.f : 66.f);
+            set(Metric::GpuPcieRx, after ? 21.4f : 1.6f); set(Metric::GpuPcieTx, after ? 2.8f : 1.2f); set(Metric::GpuPcieLoad, after ? 68.f : 5.f);
+            set(Metric::GpuPower, idle ? 18.f : after ? 214.f : 305.f); set(Metric::GpuTemp, idle ? 38.f : 62.f); set(Metric::GpuClock, idle ? 210.f : 2700.f);
+        }
+        const float burst = slow > 0.6f ? 46 * slow : 3 + wave;
+        for (int d = 0; d < 3; ++d) {
+            const float k = d == 0 ? 1 : 0.1f;
+            s.value[idx(d, DiskMetric::Read)] = burst * 30 * k; s.value[idx(d, DiskMetric::Write)] = burst * 8 * k; s.value[idx(d, DiskMetric::Active)] = std::max(0.f, burst * k);
+            s.value[idx(d, DiskMetric::Latency)] = 0.2f + 0.1f * wave; s.value[idx(d, DiskMetric::Queue)] = 0.4f; s.value[idx(d, DiskMetric::Iops)] = 900;
+        }
+        s.value[idx(0, NetMetric::Down)] = 42 + 20 * slow; s.value[idx(0, NetMetric::Up)] = 8; s.value[idx(0, NetMetric::Errors)] = 0;
+        for (int i = 0; i < 12; ++i) s.cpu.core[i] = std::clamp(idle ? 4 + 3 * wave : i == 3 ? 71.f : 12 + static_cast<float>(i) * 3 + 8 * wave, 0.f, 100.f);
+        s.slot = t;
+        v.h.push(t, 1, s.value);
+        v.h.pushCores(t, 1, s.cpu.core, 12);
+    }
+    if (scene == Scene::Fresh) { v.h = History(); for (int t = 0; t < 7; ++t) v.h.push(t, 1, s.value); }
+
+    v.d.load = full ? Load::Gpu : idle ? Load::Idle : Load::Normal;
+    v.d.loadSince = 400;
+    v.d.sensorLoss = scene == Scene::Lost;
+    if (vram) v.d.finding = {.rule = Rule::VramFull, .severity = Severity::Warning, .evidence = Evidence::Likely, .since = 577, .value = 98, .before = 98, .after = 61};
+    if (scene == Scene::Critical) v.d.finding = {.rule = Rule::MemoryExhausted, .severity = Severity::Critical, .evidence = Evidence::Confirmed, .since = 560, .value = 99};
+    constexpr const wchar_t* names[] = {L"Cinema 4D.exe", L"AfterFX.exe", L"dwm.exe", L"explorer.exe", L"Beispiel mit einem sehr langen Namen.exe"};
+    v.rates = true;
+    for (int k = 0; k < kTopKinds; ++k) {
+        v.topCount[k] = 5;
+        for (int i = 0; i < 5; ++i) {
+            ProcessRow& p = v.top[k][i];
+            const float w = 1.f / static_cast<float>((i + 1) * (i + 1));
+            wcscpy_s(p.name, names[i]); p.instances = 1; p.cpu = 14 * w; p.memGb = 41 * w; p.ioRead = 280 * w; p.ioWrite = 60 * w; p.hardFaults = 30 * w;
+            p.gpu = 58 * w * w; p.vramGb = 14.1f * w * w; p.sharedGb = 0.2f * w;
+        }
+    }
+}
+
+bool save(const Canvas& c, const wchar_t* path) {
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path, L"wb") || !f) return false;
+    const DWORD bytes = static_cast<DWORD>(c.width() * c.height() * 4);
+    const BITMAPFILEHEADER head{0x4D42, sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER) + bytes, 0, 0, sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER)};
+    const BITMAPINFOHEADER info{sizeof(info), c.width(), -c.height(), 1, 32, BI_RGB, bytes, 0, 0, 0, 0};
+    fwrite(&head, sizeof(head), 1, f); fwrite(&info, sizeof(info), 1, f); fwrite(c.pixels(), 1, bytes, f);
+    return fclose(f) == 0;
+}
+
+double ms() { LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f); return static_cast<double>(t.QuadPart) * 1000 / static_cast<double>(f.QuadPart); }
+
+} // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    const wchar_t* folder = argc > 1 ? argv[1] : L".";
+    const float dpi = static_cast<float>(argc > 2 ? _wtoi(argv[2]) : 200) * 0.96f;
+    const wchar_t* const only = argc > 3 ? argv[3] : nullptr;
+    constexpr const wchar_t* sceneName[] = {L"vram", L"volllast", L"leerlauf", L"ausfall", L"kritisch", L"start"};
+    static Canvas canvas;
+    for (int i = 0; i < 6; ++i) {
+        const auto data = std::make_unique<ViewData>();
+        fillScene(*data, static_cast<Scene>(i));
+        ViewState state;
+        state.focus = followBusiest(*data, {});
+        for (int page = 0; page < (i == 0 || i == 3 ? 1 + kResources : 1); ++page) {
+            const Resource res = static_cast<Resource>(std::max(0, page - 1));
+            if (page && (res == Resource::Vram || res == Resource::Pcie)) continue;
+            state.page = page ? Page::Detail : Page::Quick;
+            state.resource = res;
+            const Reading r(*data, state.focus);
+            const Size size = page ? detailSize(r, res) : kQuickSize;
+            for (int light = 0; light < 2; ++light) {
+                const Theme& theme = light ? kLight : kDark;
+                if (!canvas.open(static_cast<int>(std::lround(size.w * dpi / 96)), static_cast<int>(std::lround(size.h * dpi / 96)), dpi)) return 1;
+                wchar_t path[MAX_PATH];
+                swprintf_s(path, L"%s\\%s-%s-%s.bmp", folder, page ? resourceName(res) : L"quick", sceneName[i], light ? L"hell" : L"dunkel");
+                if (only && !wcsstr(path, only)) continue;
+                Elements elements;
+                double best = 1e9;
+                for (int n = 0; n < 5; ++n) {
+                    const double start = ms();
+                    elements.count = 0;
+                    const bool ok = canvas.frame(theme.bg, [&] { Painter p{canvas, theme, elements, state}; if (page) p.detail(r); else p.quick(r); });
+                    if (!ok) return 2;
+                    best = std::min(best, ms() - start);
+                }
+                if (!save(canvas, path)) return 3;
+                printf("%ls %.1f ms\n", path, best);
+            }
+        }
+    }
+    for (int light = 0; light < 2; ++light) {
+        const Theme& theme = light ? kLight : kDark;
+        ViewState state;
+        state.page = Page::Settings;
+        Settings settings;
+        settings.extraIcons = 2;
+        Elements elements;
+        if (!canvas.open(static_cast<int>(std::lround(kQuickSize.w * dpi / 96)), static_cast<int>(std::lround(kQuickSize.h * dpi / 96)), dpi)) return 1;
+        canvas.frame(theme.bg, [&] { Painter p{canvas, theme, elements, state}; p.settings(settings, true); });
+        wchar_t path[MAX_PATH];
+        swprintf_s(path, L"%s\\einstellungen-%s.bmp", folder, light ? L"hell" : L"dunkel");
+        if (!save(canvas, path)) return 3;
+
+        // Alle Tray-Icons: je Zeile eine Größe, je Ressource Normal, Engpass, Kritisch, Pause, Ohne Werte
+        if (!canvas.open(35 * 44, 7 * 44, 96)) return 1;
+        constexpr int sizes[] = {16, 20, 24, 28, 32, 36, 40};
+        canvas.frame(light ? 0xEEEEEE : 0x202020, [] {});
+        uint32_t* const px = const_cast<uint32_t*>(canvas.pixels());
+        TrayPicture tray;
+        for (int row = 0; row < 7; ++row)
+            for (int k = 0; k < 35; ++k) {
+                tray.draw(sizes[row], static_cast<Resource>(k / 5), k % 5 == 1 ? 98.f : k % 5 == 2 ? 100.f : 62.f, static_cast<TrayState>(k % 5), theme);
+                for (int y = 0; y < tray.size; ++y)
+                    for (int x = 0; x < tray.size; ++x)
+                        if (const uint32_t c = tray.pixel[y * tray.size + x]) px[(row * 44 + 2 + y) * canvas.width() + k * 44 + 2 + x] = c;
+            }
+        swprintf_s(path, L"%s\\tray-%s.bmp", folder, light ? L"hell" : L"dunkel");
+        if (!save(canvas, path)) return 3;
+    }
+    return 0;
+}

@@ -1,0 +1,600 @@
+// Detail View: eine Ressource von innen. Alle fünf Seiten teilen Kopf, Innenschema, Verläufe, Einheiten,
+// Prozesse, Grenzen und Diagnose; sie unterscheiden sich nur in den Daten.
+#include "ui/view.h"
+#include <algorithm>
+#include <iterator>
+
+namespace showme {
+
+namespace {
+
+constexpr wchar_t kNb[] = L"\u00a0";
+constexpr float kHead = 60, kFoot = 72;
+constexpr int kMaxThreadRows = 16;
+
+Text percentText(float v) { Text t; t.percent(v); return has(v) ? t.add(kNb).add(L"%") : t; }
+Text withUnit(double v, int decimals, const wchar_t* unit) { Text t; t.number(v, decimals); return has(static_cast<float>(v)) ? t.add(kNb).add(unit) : t; }
+Text ofLimit(float v, float limit, const wchar_t* unit) {
+    Text t;
+    t.number(v, 0);
+    if (!has(v)) return t;
+    if (has(limit) && limit > 0) t.add(kNb).add(L"/").add(kNb).number(limit, 0);
+    return t.add(kNb).add(unit);
+}
+
+int threadRows(const Snapshot& s) { return std::clamp(s.cpu.logical, 1, kMaxThreadRows); }
+int unitRows(const Reading& r, Resource res) {
+    switch (res) {
+        case Resource::Cpu: return threadRows(r.v.s);
+        case Resource::Ram: return 4;
+        case Resource::Disk: return std::max(1, r.v.s.diskCount);
+        case Resource::Net: return std::max(1, r.v.s.netCount);
+        default: return 6;
+    }
+}
+int limitRows(Resource res) { return res == Resource::Gpu || res == Resource::Ram ? 2 : 3; }
+float unitsEnd(const Reading& r, Resource res) { return 386 + 19 * static_cast<float>(unitRows(r, res) - 1) + 10; }
+int processRows(const Reading& r, Resource res) {
+    if (res == Resource::Net) return 2;
+    const float spare = unitsEnd(r, res) - (460 + 25 * static_cast<float>(limitRows(res)));
+    return std::clamp(3 + static_cast<int>(spare / 24), 3, kTopRows);
+}
+
+Resource pageOf(Resource r) { return r == Resource::Vram || r == Resource::Pcie ? Resource::Gpu : r; }
+
+const wchar_t* shortName(Rule r) {
+    switch (r) {
+        case Rule::VramFull: return L"VRAM voll";
+        case Rule::GpuThermal: return L"zu heiß";
+        case Rule::GpuHardware: return L"Hardware-Schutz";
+        case Rule::CpuLimited: return L"gebremst";
+        case Rule::MemoryPressure: case Rule::MemoryExhausted: return L"RAM knapp";
+        case Rule::DiskSlow: return L"überlastet";
+        case Rule::CpuSingleCore: return L"ein Kern voll";
+        case Rule::NetErrors: return L"Paketfehler";
+        default: return L"Befund";
+    }
+}
+
+// Alles, was die Teile einer Seite gemeinsam brauchen
+struct Sheet {
+    Painter& p;
+    Canvas& c;
+    const Theme& t;
+    const Reading& r;
+    const Snapshot& s;
+    const Resource res;
+    const Story story;
+    const Color data, alarm;
+    const int second;   // Sekunden je Säule im Hauptverlauf
+
+    void label(float x, float y, const wchar_t* text, Style st, Color col, Align a = Align::Left, float max = 0) { c.text(x, y, text, st, col, a, max); }
+
+    // --- Innenschema ---------------------------------------------------------------------------
+    void node(float x, Resource icon, const wchar_t* name, float v, const Text& sub, bool cause, const wchar_t* missing = L"kein Messwert") {
+        c.resourceIcon(icon, x, 82, 56, cause ? alarm : dataColor(t, icon), has(v), t);
+        nodeText(x, name, v, sub, cause, missing);
+    }
+    void node(float x, Icon icon, const wchar_t* name, float v, const Text& sub, const wchar_t* missing) {
+        c.icon(icon, x + 4, 86, 48, 1.25f, has(v) ? t.ink : t.trace2);
+        nodeText(x, name, v, sub, false, missing);
+    }
+    void nodeText(float x, const wchar_t* name, float v, const Text& sub, bool cause, const wchar_t* missing) {
+        label(x, 163, name, Style::Name, t.ink, Align::Left, 62);
+        label(x + 106, 164, percentText(v).c_str(), cause ? Style::NodeCause : Style::Node, cause ? t.warnText : has(v) ? t.ink : t.sec, Align::Right);
+        label(x, 180, has(v) ? sub.c_str() : missing, Style::Small, t.sec, Align::Left, 124);
+    }
+    void both(float x, float forward, float back) {
+        const Point a[] = {{x, 105}, {x + 130, 105}}, b[] = {{x + 130, 115}, {x, 115}};
+        p.link(a, 2, forward);
+        p.link(b, 2, back);
+    }
+    void fact(int row, const wchar_t* name, const Text& value) {
+        const float y = 100 + 25 * static_cast<float>(row);
+        label(428, y, name, Style::Body, t.ink);
+        label(740, y, value.c_str(), Style::Body, t.ink, Align::Right);
+    }
+
+    // --- Verläufe ------------------------------------------------------------------------------
+    template <class F> float bin(int step, int back, F&& at) const { return columnMax(r.v.h, step, back, at); }
+    template <class F> float highest(F&& at) const {
+        float m = kMissing;
+        for (int a = 0; a < 60 * second; ++a) { const float v = at(a); if (has(v) && (!has(m) || v > m)) m = v; }
+        return m;
+    }
+    void title(float x, float right, const wchar_t* name, const wchar_t* scale) {
+        const float w = c.firstPass() ? 0 : c.textWidth(scale, Style::Small) + 8;
+        label(x, 226, name, Style::BodyBold, t.ink, Align::Left, right - x - w);
+        label(right, 226, scale, Style::Small, t.sec, Align::Right);
+    }
+    void timeAxis() {
+        const Finding& f = r.v.d.finding;
+        const bool mine = f.severity != Severity::None && (pageOf(story.cause) == res || story.affected == res) && story.causeAge >= 0 && story.causeAge < 60 * second;
+        float from = 1000, to = 0;
+        if (mine) {
+            const float x = 20 + 5 * (60 - static_cast<float>(story.causeAge / second));
+            c.line(x, 232, x, 313, 1, alarm);
+            Text m;
+            m.add(shortName(f.rule)).add(L", −").add(formatDuration(story.causeAge).c_str());
+            const float half = c.firstPass() ? 0 : c.textWidth(m.c_str(), Style::Small) / 2, mid = std::clamp(x, 20 + half, 320 - half);
+            from = mid - half - 6; to = mid + half + 6;
+            label(mid, 327, m.c_str(), Style::Small, story.severity == Severity::Critical ? t.crit : t.warnText, Align::Center);
+        }
+        const wchar_t* start = second == 1 ? L"−60 s" : L"−10 min";
+        if (from > 20 + 48) label(20, 327, start, Style::Small, t.sec);
+        if (to < 320 - 26) label(320, 327, L"jetzt", Style::Small, t.sec, Align::Right);
+    }
+    int hovered() const {
+        const float x = p.state.mouseX, y = p.state.mouseY - p.dy;
+        return x < 20 || x >= 320 || y < 232 || y >= 312 ? -1 : 59 - static_cast<int>((x - 20) / 5);
+    }
+    Text range() const { Text n; return n.add(second == 1 ? L", 60 s" : L", 10 min"); }
+
+    template <class F> void mainField(const wchar_t* name, Color color, F&& at) {
+        const int h = hovered();
+        Text head, scale;
+        head.add(name).add(range().c_str());
+        if (h >= 0) scale.add(L"vor ").add(formatDuration(h * second).c_str()).add(L": ").add(percentText(bin(second, h, at)).c_str());
+        else scale.add(L"100").add(kNb).add(L"%");
+        title(20, 320, head.c_str(), scale.c_str());
+        p.columns(22.5f, 306.5f, 60, 15, 5, 5, 1.9f, color, [&](int k) { return bin(second, k, at); });
+        if (h >= 0) c.rect(20 + 5 * static_cast<float>(59 - h), 232, 5, 80, t.ink, 0, 0.07f);
+        timeAxis();
+    }
+
+    // Zwei Richtungen im selben Maßstab, gespiegelt an der Mitte
+    template <class F, class G> void mirrored(float x, int n, float step, int rowsUp, int rowsDown, float base, float radius, int binSeconds, float top, F&& up, G&& down) {
+        const Color second2 = t.trace2;
+        auto percent = [&](float v) { return !has(v) ? kMissing : top > 0 ? std::min(100.f, 100 * v / top) : 0.f; };
+        p.columns(x + step / 2, base, n, rowsUp, step, step, radius, t.io, [&](int k) { return percent(bin(binSeconds, k, up)); });
+        for (int k = 0; k < n; ++k) {
+            const float v = percent(bin(binSeconds, n - 1 - k, down));
+            for (int row = 0; row < rowsDown; ++row)
+                // Gleicher Maßstab: eine Zeile bedeutet unten so viel wie oben.
+                p.columnDot(x + step / 2 + static_cast<float>(k) * step, base + 1.638f * step + static_cast<float>(row) * step, has(v) ? v : 0, row, rowsUp, radius, second2);
+        }
+    }
+    template <class F, class G> void mainMirrored(const wchar_t* name, const wchar_t* unit, F&& up, G&& down) {
+        const float top = std::max(has(highest(up)) ? highest(up) : 0, has(highest(down)) ? highest(down) : 0);
+        const int h = hovered();
+        Text head, scale;
+        head.add(name).add(range().c_str());
+        auto rate = [&](float v) { return wcscmp(unit, L"net") == 0 ? formatNet(v) : formatRate(v); };
+        if (h >= 0) scale.add(L"vor ").add(formatDuration(h * second).c_str()).add(L": ").add(rate(bin(second, h, up)).c_str()).add(L", ").add(rate(bin(second, h, down)).c_str());
+        else scale.add(L"max. ").add(rate(top).c_str());
+        title(20, 320, head.c_str(), scale.c_str());
+        mirrored(20, 60, 5, 8, 7, 269.5f, 1.9f, second, top, up, down);
+        if (h >= 0) c.rect(20 + 5 * static_cast<float>(59 - h), 232, 5, 80, t.ink, 0, 0.07f);
+        timeAxis();
+    }
+    // Kleiner Verlauf; `top` = Wert der vollen Höhe
+    template <class F> void smallField(float x, float right, int n, const wchar_t* name, const Text& scale, const wchar_t* foot, Color color, float top, F&& at) {
+        const float step = (right - x) / static_cast<float>(n);
+        title(x, right, name, scale.c_str());
+        const int rows = static_cast<int>(78 / step);
+        p.columns(x + step / 2, 309 - step / 2, n, rows, step, step, std::min(2.2f, step * 0.38f), color, [&](int k) {
+            const float v = bin(60 * second / n, k, at);
+            return !has(v) ? kMissing : top > 0 ? std::min(100.f, 100 * v / top) : 0.f;
+        });
+        label(x, 327, foot, Style::Small, t.sec, Align::Left, right - x);
+    }
+
+    // --- Belegung aus 100 Punkten -----------------------------------------------------------------
+    struct Share { Text name; double gb; Color color; };
+    void allocation(const wchar_t* name, double total, const Share* share, int n) {
+        title(352, 520, name, formatGb(total).c_str());
+        const bool known = total > 0 && has(static_cast<float>(total));
+        int dots = 0;
+        double sum = 0;
+        for (int i = 0; i < n; ++i) {
+            sum += known && share[i].gb > 0 ? share[i].gb : 0;
+            const int until = known ? std::clamp(static_cast<int>(std::lround(100 * sum / total)), 0, 100) : 0;
+            for (; dots < until; ++dots) c.dot(356 + 8.4f * static_cast<float>(dots / 5), 271.6f - 8.4f * static_cast<float>(dots % 5), 3.2f, share[i].color);
+            const float y = 293 + 17 * static_cast<float>(i);
+            c.dot(356, y - 4, 3.2f, share[i].color);
+            const Text gb = formatGb(share[i].gb);
+            label(367, y, share[i].name.c_str(), Style::Small, t.ink, Align::Left, 90);
+            label(520, y, gb.c_str(), Style::Small, t.ink, Align::Right);
+        }
+        for (; dots < 100; ++dots) c.dot(356 + 8.4f * static_cast<float>(dots / 5), 271.6f - 8.4f * static_cast<float>(dots % 5), 1.2f, t.ghostDot);
+    }
+    void byProcess(const wchar_t* name, double total, float used, ProcessScanner::By by, double (*of)(const ProcessRow&)) {
+        Share share[3]{};
+        const int k = static_cast<int>(by);
+        double rest = has(used) ? used : 0;
+        const Color colors[] = {t.memory, t.memory2, t.trace2};
+        int n = 0;
+        for (int i = 0; i < std::min(2, r.v.topCount[k]) && has(used); ++i) {
+            const double gb = std::min(rest, of(r.v.top[k][i]));
+            if (gb < 0.05) break;
+            share[n] = {plainName(r.v.top[k][i].name), gb, colors[n]};
+            rest -= gb;
+            ++n;
+        }
+        share[n].name.add(n ? L"Übrige" : L"Belegt");
+        share[n].gb = has(used) ? rest : kMissing;
+        share[n].color = n ? t.trace2 : t.memory;
+        allocation(name, total, share, n + 1);
+    }
+
+    // --- Einheiten ------------------------------------------------------------------------------
+    template <class F> void unit(int row, const wchar_t* name, const Text& value, int id, bool selected, F&& at) {
+        const float y = 386 + 19 * static_cast<float>(row);
+        if (id >= 0) {
+            if (Element* e = p.element(12, y - 14, 316, 19, id, name)) { e->value = value; e->selected = selected; }
+            if (p.state.hover >= 0 && p.state.hover < p.e.count && p.e.item[p.state.hover].id == id) c.fill(12, y - 14, 316, 19, t.well);
+        }
+        label(20, y, name, selected ? Style::Small : Style::Small, id >= 0 && !selected ? t.sec : t.ink, Align::Left, 72);
+        label(320, y, value.c_str(), Style::Small, t.ink, Align::Right);
+        float v[30];
+        for (int k = 0; k < 30; ++k) v[k] = at(29 - k);
+        p.levels(98, y - 4, 30, 6, data, v);
+    }
+    void unitsHead(const wchar_t* name, const wchar_t* scale = nullptr) {
+        label(20, 366, name, Style::BodyBold, t.ink);
+        label(320, 366, scale ? scale : second == 1 ? L"1 Punkt = 2 s" : L"1 Punkt = 20 s", Style::Small, t.sec, Align::Right);
+    }
+    void metricUnit(int row, const wchar_t* name, Metric m) {
+        unit(row, name, percentText(r.value(m)), -1, false, [&](int k) { return bin(2 * second, k, [&](int a) { return r.value(m, a); }); });
+    }
+
+    // --- Prozesse -------------------------------------------------------------------------------
+    template <class A, class B> void processes(int rows, ProcessScanner::By by, const wchar_t* first, const wchar_t* secondName, A&& a, B&& b, double cellTotal) {
+        const int k = static_cast<int>(by);
+        const int unitGb = cellTotal > 0 ? cellUnit(cellTotal, 16) : 0;
+        label(352, 366, L"Prozesse", Style::BodyBold, t.ink);
+        label(530, 366, first, Style::Small, t.sec, Align::Right);
+        Text head;
+        head.add(secondName);
+        if (unitGb) head.add(L", 1 Zelle = ").number(unitGb, 0).add(kNb).add(L"GB");
+        if (unitGb) label(556, 366, head.c_str(), Style::Small, t.sec); else label(740, 366, head.c_str(), Style::Small, t.sec, Align::Right);
+        if (!r.v.topCount[k]) label(374, 392, r.v.rates ? L"Keine nennenswerte Last" : L"Werden ermittelt", Style::Body, t.sec);
+        for (int i = 0; i < std::min(rows, r.v.topCount[k]); ++i) {
+            const ProcessRow& q = r.v.top[k][i];
+            const float y = 392 + 24 * static_cast<float>(i);
+            const Style st = i ? Style::Body : Style::BodyBold;
+            c.icon(Icon::Proc, 352, y - 12, 15, 1, t.sec);
+            Text name;
+            name.add(q.name);
+            if (q.instances > 1) name.add(L" (").number(q.instances, 0).add(L")");
+            label(374, y, name.c_str(), st, t.ink, Align::Left, 108);
+            label(530, y, a(q).c_str(), Style::Body, t.ink, Align::Right);
+            if (unitGb) {
+                const double gb = by == ProcessScanner::By::Memory ? q.memGb : q.vramGb;
+                for (int g = 0; g < 16 && g * unitGb < gb; ++g)
+                    c.rect(556 + 7.5f * static_cast<float>(g), y - 9, 5.9f * std::min(1.f, static_cast<float>(gb / unitGb) - static_cast<float>(g)), 9, t.memory, 2);
+            }
+            label(740, y, b(q).c_str(), st, t.ink, Align::Right);
+        }
+    }
+
+    // --- Grenzen --------------------------------------------------------------------------------
+    void limit(int rows, int row, Icon icon, const wchar_t* name, const Text& value, float percent, bool unavailable = false) {
+        const float y = 473 + 24 * static_cast<float>(rows - 3) + 25 * static_cast<float>(row);
+        c.icon(icon, 351, y - 13, 17, 1, unavailable ? t.sec : t.ink);
+        label(374, y, name, Style::Body, unavailable ? t.sec : t.ink);
+        label(740, y, value.c_str(), unavailable ? Style::Small : Style::Body, unavailable ? t.sec : t.ink, Align::Right);
+        if (!has(percent)) return;
+        c.rect(556, y - 8, 96, 7, t.ghost, 3);
+        if (percent > 0) c.rect(556, y - 8, 0.96f * std::min(percent, 100.f), 7, t.io, 3);
+        c.rect(651, y - 11, 1.5f, 13, t.ink);
+    }
+
+    void gpu();
+    void cpu();
+    void ram();
+    void disk();
+    void net();
+};
+
+Text because(Avail a) {
+    Text t;
+    switch (a) {
+        case Avail::NoDriver: return t.add(L"Ohne Kernel-Treiber nicht messbar");
+        case Avail::Pending: case Avail::OnDemand: return t.add(L"Wird geladen");
+        case Avail::Failed: return t.add(L"Kein Messwert");
+        default: return t.add(L"Vom Gerät nicht geliefert");
+    }
+}
+
+void Sheet::gpu() {
+    const GpuInfo& g = s.gpu;
+    const Metric unit3 = r.gpuUnit();
+    const wchar_t* unitName = unit3 == Metric::GpuCompute ? L"Compute" : L"3D";
+    Text sub;
+    const float rx = r.value(Metric::GpuPcieRx), tx = r.value(Metric::GpuPcieTx);
+    node(24, Resource::Pcie, L"PCIe", r.load(Resource::Pcie), withUnit(has(rx) && has(tx) ? std::max(rx, tx) : kMissing, 1, L"GB/s"), false,
+         g.vendor == Avail::Unsupported ? L"nur mit NVIDIA-Treiber" : L"kein Messwert");
+    node(226, Icon::Copy, L"Copy", r.value(Metric::GpuCopy), sub.add(L"Kopiereinheit"), L"kein Messwert");
+    const float usedGb = r.value(Metric::GpuVramGb);
+    node(428, Resource::Vram, L"VRAM", r.load(Resource::Vram), withUnit(has(usedGb) ? std::max(0.0, g.vramGb - usedGb) : kMissing, 1, L"GB frei"), story.cause == Resource::Vram);
+    Text last;
+    const Finding& f = r.v.d.finding;
+    if (f.rule == Rule::VramFull && f.severity != Severity::None && has(f.before)) last.add(L"vorher ").add(percentText(f.before).c_str());
+    else last = withUnit(r.value(Metric::GpuClock), 0, L"MHz");
+    node(630, Resource::Gpu, unitName, r.value(unit3), has(r.value(Metric::GpuClock)) || last.size() > 1 ? last : Text{}, story.cause == Resource::Gpu);
+    both(88, r.pcieToCard(0), r.pcieBack(0));
+    both(290, r.value(Metric::GpuCopy), r.value(Metric::GpuCopy));
+    const Point toUnit[] = {{492, 110}, {622, 110}};
+    p.link(toUnit, 2, has(r.value(Metric::GpuMemCtl)) ? r.value(Metric::GpuMemCtl) : r.value(unit3));
+
+    mainField(unitName, t.compute, [&](int a) { return r.value(unit3, a); });
+    byProcess(L"VRAM-Belegung", g.vramGb, usedGb, ProcessScanner::By::Vram, [](const ProcessRow& q) { return static_cast<double>(q.vramGb); });
+    if (g.vendor == Avail::Unsupported) {
+        title(552, 740, L"PCIe", L"");
+        label(552, 246, L"Durchsatz nur mit NVIDIA-", Style::Small, t.sec);
+        label(552, 262, L"Treiber messbar", Style::Small, t.sec);
+    } else {
+        Text peak;
+        if (has(g.pciePeak)) peak.add(L"max. ").add(withUnit(g.pciePeak, 1, L"GB/s").c_str());
+        title(552, 740, L"PCIe", peak.c_str());
+        // Prozent der jeweils ausgehandelten Verbindung, denn sie wechselt mit der Last zwischen den Stufen.
+        mirrored(552, 30, 6.267f, 8, 4, 281, 2.2f, 2 * second, 100, [&](int a) { return r.pcieToCard(a); }, [&](int a) { return r.pcieBack(a); });
+        if (has(g.pciePeak) && g.pcieTheoretical > 0 && g.pciePeak <= g.pcieTheoretical) {
+            const float y = 284.1f - 50.1f * g.pciePeak / g.pcieTheoretical;
+            c.line(552, y, 740, y, 1, t.sec);
+        }
+        label(552, 327, L"oben zur Karte, unten zurück", Style::Small, t.sec);
+    }
+
+    unitsHead(L"Einheiten");
+    if (g.computeSeparate || g.engines != Avail::Ok) metricUnit(0, L"Compute", Metric::GpuCompute);
+    else {
+        label(20, 386, L"Compute", Style::Small, t.sec);
+        label(320, 386, L"vom Treiber unter 3D geführt", Style::Small, t.sec, Align::Right);
+    }
+    metricUnit(1, L"3D", Metric::Gpu3D);
+    metricUnit(2, L"Copy", Metric::GpuCopy);
+    metricUnit(3, L"Encode", Metric::GpuEncode);
+    metricUnit(4, L"Decode", Metric::GpuDecode);
+    metricUnit(5, L"Controller", Metric::GpuMemCtl);
+
+    const int rows = processRows(r, res);
+    processes(rows, story.cause == Resource::Vram ? ProcessScanner::By::Vram : ProcessScanner::By::Gpu, L"GPU", L"VRAM", [](const ProcessRow& q) { return percentText(q.gpu); },
+              [](const ProcessRow& q) { return formatGb(q.vramGb); }, g.vramGb);
+    const float w = r.value(Metric::GpuPower), temp = r.value(Metric::GpuTemp);
+    limit(rows, 0, Icon::Power, L"Leistung", has(w) ? ofLimit(w, g.powerLimitW, L"W") : because(g.vendor), has(w) && g.powerLimitW > 0 ? 100 * w / g.powerLimitW : kMissing, !has(w));
+    limit(rows, 1, Icon::Temp, L"Temperatur", has(temp) ? ofLimit(temp, g.tempLimitC, L"°C") : because(g.vendor), has(temp) && g.tempLimitC > 0 ? 100 * temp / g.tempLimitC : kMissing, !has(temp));
+}
+
+void Sheet::cpu() {
+    const CpuInfo& q = s.cpu;
+    int best = 0;
+    for (int i = 1; i < q.logical; ++i) if (q.core[i] > q.core[best]) best = i;
+    Text ramSub, coreSub;
+    ramSub.add(formatGb(s.mem.availableGb).c_str()).add(L" frei");
+    node(24, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub, story.cause == Resource::Ram);
+    node(327, Resource::Cpu, L"Kern", r.value(Metric::CpuMaxCore), coreSub.add(L"höchster, Thread ").number(best, 0), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuSingleCore);
+    node(630, Resource::Cpu, L"Gesamt", r.value(Metric::CpuTotal), withUnit(q.logical, 0, L"Threads"), story.cause == Resource::Cpu && r.v.d.finding.rule == Rule::CpuLimited);
+    p.noMeasure(92, 110, 317);
+    p.noMeasure(395, 110, 620);
+
+    mainField(L"Gesamtlast", t.compute, [&](int a) { return r.value(Metric::CpuTotal, a); });
+    smallField(352, 520, 30, L"Stärkster Kern", percentText(100), second == 1 ? L"letzte 60 s" : L"letzte 10 min", t.compute, 100, [&](int a) { return r.value(Metric::CpuMaxCore, a); });
+    auto effective = [&](int a) { return r.value(Metric::CpuEffective, a); };
+    const float top = std::max(static_cast<float>(q.baseMhz), has(highest(effective)) ? highest(effective) : 0);
+    Text scale, foot;
+    scale.add(L"max. ").add(withUnit(top, 0, L"MHz").c_str());
+    foot.add(withUnit(r.value(Metric::CpuEffective), 0, L"MHz").c_str()).add(L", aktiv ").add(withUnit(r.value(Metric::CpuClock), 0, L"MHz").c_str());
+    if (q.clock == Avail::Ok || q.clock == Avail::Pending) smallField(552, 740, 30, L"Effektiver Takt", scale, foot.c_str(), t.compute, top, effective);
+    else { title(552, 740, L"Effektiver Takt", L""); label(552, 246, because(q.clock).c_str(), Style::Small, t.sec); }
+
+    unitsHead(L"Threads", second == 1 ? nullptr : L"letzte 60 s, 1 Punkt = 2 s");
+    const int rows = threadRows(s);
+    for (int i = 0; i < rows; ++i) {
+        const int from = i * q.logical / rows, to = std::max(from + 1, (i + 1) * q.logical / rows);
+        auto at = [&](int a) { float m = kMissing; for (int k = from; k < to; ++k) { const float v = r.v.h.core(k, a); if (has(v) && (!has(m) || v > m)) m = v; } return m; };
+        Text name;
+        name.add(L"Thread ").number(from, 0);
+        if (to - from > 1) name.add(L"–").number(to - 1, 0);
+        unit(i, name.c_str(), percentText(at(0)), -1, false, [&](int k) { return columnMax(r.v.h, 2, k, at); });
+    }
+
+    const int n = processRows(r, res);
+    processes(n, ProcessScanner::By::Cpu, L"CPU", L"RAM", [](const ProcessRow& x) { return percentText(x.cpu); }, [](const ProcessRow& x) { return formatGb(x.memGb); }, 0);
+    const float w = r.value(Metric::CpuPower), lim = r.value(Metric::CpuLimit);
+    limit(n, 0, Icon::Power, L"Leistung", has(w) ? withUnit(w, 0, L"W") : because(q.power), kMissing, !has(w));
+    limit(n, 1, Icon::Temp, L"Temperatur", because(q.temperature), kMissing, true);
+    Text throttle;
+    if (!has(lim)) throttle = because(q.clock); else if (lim >= 99.5f) throttle.add(L"keine"); else throttle.add(L"auf ").add(percentText(lim).c_str()).add(L" begrenzt");
+    limit(n, 2, Icon::Clock, L"Drosselung", throttle, kMissing, !has(lim));
+}
+
+void Sheet::ram() {
+    const MemInfo& m = s.mem;
+    const float in = r.value(Metric::MemHardFaults), out = r.value(Metric::MemPageOut);
+    Text page, freeText;
+    page.add(L"lädt ").number(in, 0).add(L" Seiten/s");
+    int system = -1;
+    for (int d = 0; d < s.diskCount && system < 0; ++d) if (wcsstr(s.disk[d].letters, L"C:")) system = d;
+    node(24, Resource::Disk, L"Paging", system < 0 ? r.load(Resource::Disk) : r.v.h.at(idx(system, DiskMetric::Active), 0), page, false);
+    node(327, Resource::Ram, L"RAM", r.load(Resource::Ram), freeText.add(formatGb(m.availableGb).c_str()).add(L" frei"), story.cause == Resource::Ram);
+    Text cores;
+    node(630, Resource::Cpu, L"CPU", r.value(Metric::CpuTotal), cores.add(L"Kern max. ").add(percentText(r.value(Metric::CpuMaxCore)).c_str()), story.cause == Resource::Cpu);
+    const Point toRam[] = {{88, 105}, {317, 105}}, toDisk[] = {{317, 115}, {88, 115}};
+    p.link(toRam, 2, in);
+    p.link(toDisk, 2, out);
+    p.noMeasure(395, 110, 620);
+
+    mainField(L"Commit", t.memory, [&](int a) { return r.value(Metric::MemCommit, a); });
+    byProcess(L"RAM-Belegung", m.totalGb, r.value(Metric::MemUsedGb), ProcessScanner::By::Memory, [](const ProcessRow& q) { return static_cast<double>(q.memGb); });
+    auto faults = [&](int a) { return r.value(Metric::MemHardFaults, a); };
+    const float top = highest(faults);
+    Text scale;
+    scale.add(L"max. ").number(top, 0).add(L"/s");
+    smallField(552, 740, 30, L"Hard Faults", scale, L"Seiten je Sekunde vom Laufwerk", t.io, top, faults);
+
+    unitsHead(L"Verlauf");
+    metricUnit(0, L"Belegt", Metric::MemUsed);
+    metricUnit(1, L"Commit", Metric::MemCommit);
+    auto rate = [&](int row, const wchar_t* name, Metric x) {
+        const float most = highest([&](int a) { return r.value(x, a); });
+        Text now;
+        now.number(r.value(x), 0).add(L"/s");
+        unit(row, name, now, -1, false, [&](int k) { const float v = bin(2 * second, k, [&](int a) { return r.value(x, a); }); return !has(v) ? kMissing : most > 0 ? 100 * v / most : 0; });
+    };
+    rate(2, L"Nachgeladen", Metric::MemHardFaults);
+    rate(3, L"Ausgelagert", Metric::MemPageOut);
+
+    const int n = processRows(r, res);
+    processes(n, ProcessScanner::By::Memory, L"CPU", L"RAM", [](const ProcessRow& x) { return percentText(x.cpu); }, [](const ProcessRow& x) { return formatGb(x.memGb); }, m.totalGb);
+    Text commit;
+    commit.number(m.commitGb, 1).add(kNb).add(L"/").add(kNb).add(formatGb(m.commitLimitGb).c_str());
+    limit(n, 0, Icon::Ram, L"Verfügbar", formatGb(m.availableGb), kMissing);
+    limit(n, 1, Icon::Controller, L"Commit-Limit", commit, r.value(Metric::MemCommit));
+}
+
+void Sheet::disk() {
+    const DiskInfo* d = r.diskInfo();
+    if (!d) { label(20, 226, L"Kein Laufwerk gefunden", Style::BodyBold, t.ink); return; }
+    Text name, ramSub;
+    name.add(diskLabel(*d).c_str());
+    const float read = r.disk(DiskMetric::Read), write = r.disk(DiskMetric::Write);
+    node(24, Resource::Disk, name.c_str(), r.disk(DiskMetric::Active), formatRate(read + write), story.cause == Resource::Disk);
+    node(226, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub.add(formatGb(s.mem.availableGb).c_str()).add(L" frei"), story.cause == Resource::Ram);
+    both(88, r.diskRead(0), r.diskWrite(0));
+    Text link, peak, health;
+    if (has(d->theoreticalMBs)) link.add(formatRate(d->theoreticalMBs).c_str()); else link.add(L"nicht gemeldet");
+    fact(0, L"Verbindung, theoretisch", link);
+    fact(1, L"Höchster Durchsatz bisher", peak.add(formatRate(d->peakReadMBs).c_str()).add(L" / ").add(formatRate(d->peakWriteMBs).c_str()));
+    if (has(d->wearPercent)) health.add(L"Verschleiß ").add(percentText(d->wearPercent).c_str()).add(L", Reserve ").add(percentText(d->sparePercent).c_str()); else health.add(L"vom Laufwerk nicht geliefert");
+    fact(2, L"Zustand", health);
+
+    mainMirrored(L"Lesen und Schreiben", L"disk", [&](int a) { return r.disk(DiskMetric::Read, a); }, [&](int a) { return r.disk(DiskMetric::Write, a); });
+    const bool space = has(static_cast<float>(d->freeGb)) && d->sizeGb > 0;
+    Share share[2]{};
+    share[0].name.add(L"Belegt"); share[0].gb = space ? d->sizeGb - d->freeGb : kMissing; share[0].color = t.io;
+    allocation(L"Speicherplatz", d->sizeGb, share, 1);
+    label(367, 310, L"Frei", Style::Small, t.ink);
+    label(520, 310, formatGb(space ? d->freeGb : kMissing).c_str(), Style::Small, t.ink, Align::Right);
+    c.dot(356, 306, 1.2f, t.ghostDot);
+    auto latency = [&](int a) { return r.disk(DiskMetric::Latency, a); };
+    const float top = highest(latency);
+    Text scale, foot;
+    scale.add(L"max. ").add(withUnit(top, 1, L"ms").c_str());
+    foot.add(L"Dauer je Zugriff, jetzt ").add(withUnit(latency(0), 1, L"ms").c_str());
+    smallField(552, 740, 30, L"Latenz", scale, foot.c_str(), t.io, top, latency);
+
+    unitsHead(L"Laufwerke, aktive Zeit");
+    for (int i = 0; i < s.diskCount; ++i) {
+        const Text id = diskLabel(s.disk[i]);
+        unit(i, id.c_str(), percentText(r.v.h.at(idx(i, DiskMetric::Active), 0)), act::kDisk + i, i == r.f.disk, [&](int k) { return bin(2 * second, k, [&](int a) { return r.v.h.at(idx(i, DiskMetric::Active), a); }); });
+    }
+    const int n = processRows(r, res);
+    processes(n, ProcessScanner::By::Io, L"Lesen", L"Schreiben", [](const ProcessRow& x) { return formatRate(x.ioRead); }, [](const ProcessRow& x) { return formatRate(x.ioWrite); }, 0);
+    Text queue;
+    queue.number(r.disk(DiskMetric::Queue), 1).add(L" bei ").number(r.disk(DiskMetric::Iops), 0).add(L" IOPS");
+    limit(n, 0, Icon::Disk, L"Warteschlange", queue, kMissing);
+    const float hot = has(d->tempCritC) ? d->tempCritC : d->tempWarnC;
+    limit(n, 1, Icon::Temp, L"Temperatur", has(d->tempC) ? ofLimit(d->tempC, hot, L"°C") : because(d->health), has(d->tempC) && has(hot) ? 100 * d->tempC / hot : kMissing, !has(d->tempC));
+    const float now = std::max(read, write), best = std::max(has(d->peakReadMBs) ? d->peakReadMBs : 0, has(d->peakWriteMBs) ? d->peakWriteMBs : 0);
+    limit(n, 2, Icon::Clock, L"Vom Höchstwert", percentText(best > 0 ? 100 * now / best : kMissing), has(now) && best > 0 ? 100 * now / best : kMissing);
+}
+
+void Sheet::net() {
+    const NetInfo* q = r.netInfo();
+    if (!q) { label(20, 226, L"Kein Netzwerkadapter verbunden", Style::BodyBold, t.ink); return; }
+    const float down = r.net(NetMetric::Down), up = r.net(NetMetric::Up), errors = r.net(NetMetric::Errors);
+    Text ramSub, link, own, peak;
+    node(24, Resource::Net, L"Netz", r.load(Resource::Net), formatNet(has(down) && has(up) ? std::max(down, up) : kMissing), story.cause == Resource::Net);
+    node(226, Resource::Ram, L"RAM", r.load(Resource::Ram), ramSub.add(formatGb(s.mem.availableGb).c_str()).add(L" frei"), story.cause == Resource::Ram);
+    both(88, r.netDown(0), r.netUp(0));
+    link.add(formatNet(q->linkDown).c_str());
+    fact(0, L"Verbindung, ausgehandelt", link);
+    fact(1, L"Höchster Durchsatz bisher", peak.add(formatNet(q->peakDown).c_str()).add(L" / ").add(formatNet(q->peakUp).c_str()));
+    const Thresholds& set = r.v.limits;
+    if (set.internetDownMbit > 0 || set.internetUpMbit > 0) own.add(formatNet(set.internetDownMbit).c_str()).add(L" / ").add(formatNet(set.internetUpMbit).c_str()); else own.add(L"nicht eingestellt");
+    fact(2, L"Internetbandbreite", own);
+
+    mainMirrored(L"Laden und Senden", L"net", [&](int a) { return r.net(NetMetric::Down, a); }, [&](int a) { return r.net(NetMetric::Up, a); });
+    auto bad = [&](int a) { return r.net(NetMetric::Errors, a); };
+    const float top = highest(bad);
+    Text scale;
+    if (top > 0) scale.add(L"max. ").number(top, 0).add(L"/s"); else scale.add(has(top) ? L"keine" : L"–");
+    smallField(352, 740, 60, L"Fehler und verworfene Pakete", scale, L"je Sekunde, Fehler und Verwerfungen zusammen", t.io, top, bad);
+
+    unitsHead(L"Adapter");
+    for (int i = 0; i < s.netCount; ++i) {
+        const NetInfo& a = s.net[i];
+        auto load = [&](int age) {
+            const float x = r.v.h.at(idx(i, NetMetric::Down), age), y = r.v.h.at(idx(i, NetMetric::Up), age);
+            if (!has(x) || !has(y)) return kMissing;
+            return static_cast<float>(std::min(100.0, 100 * std::max(a.linkDown > 0 ? x / a.linkDown : 0, a.linkUp > 0 ? y / a.linkUp : 0)));
+        };
+        unit(i, a.name, percentText(load(0)), act::kNet + i, i == r.f.net, [&](int k) { return bin(2 * second, k, load); });
+    }
+    label(352, 366, L"Prozesse", Style::BodyBold, t.ink);
+    label(352, 392, L"Windows gibt den Netzverkehr je Prozess nur mit Administrator-", Style::Small, t.sec);
+    label(352, 408, L"rechten heraus. Show Me läuft ohne.", Style::Small, t.sec);
+    const int n = processRows(r, res);
+    limit(n, 0, Icon::Net, L"Laden", percentText(r.netDown(0)), r.netDown(0));
+    limit(n, 1, Icon::Net, L"Senden", percentText(r.netUp(0)), r.netUp(0));
+    Text e;
+    e.number(errors, 0);
+    if (has(errors)) e.add(L" je Sekunde");
+    limit(n, 2, Icon::Warn, L"Paketfehler", e, kMissing);
+}
+
+} // namespace
+
+Size detailSize(const Reading& r, Resource resource) {
+    const Resource res = pageOf(resource);
+    const float right = 473 + 24 * static_cast<float>(processRows(r, res) - 3) + 25 * static_cast<float>(limitRows(res) - 1) + 10;
+    return {760, std::max(592.f, std::max(unitsEnd(r, res), right) + 12 + kFoot)};
+}
+
+void Painter::detail(const Reading& r) {
+    const Resource res = pageOf(state.resource);
+    const Story story = describe(r);
+    const Size size = detailSize(r, res);
+    const float height = static_cast<float>(c.height()) / c.scale();
+    state.scroll = std::clamp(state.scroll, 0.f, std::max(0.f, size.h - height));
+
+    // Kopf
+    if (Element* e2 = element(10, 14, 32, 32, act::kBack, L"Zurück zur Übersicht")) (void)e2;
+    if (state.hover >= 0 && state.hover < e.count && e.item[state.hover].id == act::kBack) c.fill(10, 14, 32, 32, t.well);
+    c.icon(Icon::Back, 16, 20, 20, 1.25f, t.ink);
+    c.resourceIcon(res, 46, 14, 32, dataColor(t, res), true, t);
+    Text title, device;
+    title.add(resourceName(res));
+    switch (res) {
+        case Resource::Gpu: device.add(r.v.s.gpu.name); break;
+        case Resource::Cpu: device.add(r.v.s.cpu.name); break;
+        case Resource::Ram: device.add(formatGb(r.v.s.mem.totalGb).c_str()).add(L" nutzbar"); break;
+        case Resource::Disk: if (const DiskInfo* d = r.diskInfo()) { title.add(L" ").add(diskLabel(*d).c_str()); device.add(d->name); } break;
+        default: if (const NetInfo* n = r.netInfo()) { title.add(L", ").add(n->name); device.add(n->device); } break;
+    }
+    c.text(92, 27, title.c_str(), Style::Head, t.ink, Align::Left, 440);
+    c.text(92, 44, device.c_str(), Style::Small, t.sec, Align::Left, 440);
+    const struct { float right; const wchar_t* name; int id; bool on; } tabs[] = {{660, L"60 s", act::kMinute, !state.tenMinutes}, {740, L"10 min", act::kTenMinutes, state.tenMinutes}};
+    for (const auto& q : tabs) {
+        if (Element* el = element(q.right - 60, 16, 68, 32, q.id, q.name)) el->selected = q.on;
+        c.text(q.right, 34, q.name, q.on ? Style::BodyBold : Style::Body, q.on ? t.ink : t.sec, Align::Right);
+        const float w = c.firstPass() ? 0 : c.textWidth(q.name, Style::BodyBold);
+        if (q.on) c.rect(q.right - w, 41, w, 1.5f, t.ink);
+    }
+
+    dy = -state.scroll;
+    c.scrollBegin(dy, kHead, height);
+    Sheet sheet{*this, c, t, r, r.v.s, res, story, dataColor(t, res), story.severity == Severity::Critical ? t.crit : t.warnFill, state.tenMinutes ? 10 : 1};
+    c.rect(20, 204, 720, 1, t.hair);
+    c.rect(20, 342, 720, 1, t.hair);
+    switch (res) {
+        case Resource::Cpu: sheet.cpu(); break;
+        case Resource::Ram: sheet.ram(); break;
+        case Resource::Disk: sheet.disk(); break;
+        case Resource::Net: sheet.net(); break;
+        default: sheet.gpu(); break;
+    }
+    // Diagnose
+    const float foot = std::max(size.h, height) - kFoot;
+    c.fill(0, foot, 760, kFoot, t.well);
+    const bool found = story.severity != Severity::None;
+    c.icon(found || r.v.d.sensorLoss ? Icon::Warn : story.line[0].icon, 20, foot + 14, 22, 1.25f, found ? sheet.alarm : t.ink);
+    c.text(54, foot + 30, story.title.c_str(), Style::Title, story.severity == Severity::Critical ? t.crit : t.ink, Align::Left, 686);
+    c.text(54, foot + 52, story.sentence.c_str(), Style::Body, t.ink, Align::Left, 686);
+    c.scrollEnd();
+    dy = 0;
+}
+
+} // namespace showme

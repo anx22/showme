@@ -1,14 +1,17 @@
 # How Show Me works
 
-This page describes the code in this repository. The user interface is still in development.
+This page describes the code in this repository.
 
 ## Structure
 
 | Folder | Task |
 |---|---|
 | `src/sensors` | Reads values from Windows and, on demand, from NVIDIA's NVML |
-| `src/core` | Shared vocabulary of readings, history, number formatting |
+| `src/core` | Shared vocabulary of readings, history, number formatting, settings |
 | `src/analysis` | Rule-based diagnosis. It knows neither the sensors nor the display |
+| `src/ui` | Draws the views and the tray icon from readings and findings. It knows neither the window nor the sensors |
+| `src/app` | Program start, tray, window, keyboard and accessibility |
+| `tools/preview.cpp` | Renders all views with clearly marked example data to image files |
 | `tools/probe.cpp` | Command-line tool to check sensors and their cost |
 | `tests` | Tests for formatting, history and rules |
 
@@ -37,6 +40,10 @@ In the tray, Windows may shift a measurement slightly to combine it with other w
 | Processes | System information and performance counters | Only while a window is open or a finding needs a culprit |
 
 Loading NVML takes up about 19 MB that isn't released afterwards. It therefore runs in a helper process, started from the same EXE while a window is open or when a hot GPU has to be checked for throttling. When the helper ends, the memory is free again.
+
+The window, its fonts and its drawing surface exist only while it is open. Everything is drawn by the CPU, so the display uses no GPU memory of its own. The image is redrawn once per second and when you point at something. After closing, the memory goes back to Windows within a few seconds.
+
+Settings are written to `ShowMe.ini` next to the EXE, or to `%LOCALAPPDATA%\ShowMe` if that folder is read-only, and only when you change something.
 
 A missing value always carries a reason: not ready yet, measured on demand, temporarily failed, impossible without a kernel driver, or not supported by the device.
 

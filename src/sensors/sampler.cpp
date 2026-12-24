@@ -105,6 +105,7 @@ void Sampler::measure() {
     if (InterlockedExchange(&reconfigure_, 0)) analyzer_.configure(pending_);
     snapshot_ = work_;
     history_.push(slot, covers, work_.value);
+    if (snapshot_.cpu.load == Avail::Ok) history_.pushCores(slot, covers, snapshot_.cpu.core, snapshot_.cpu.logical);
     analyzer_.update(snapshot_, history_);
     const bool finding = analyzer_.current().finding.severity != Severity::None;
     // Verursacher: bei offenem Fenster alle zwei Sekunden; bei einem Befund zwei schnelle Durchgänge, dann halbminütlich.

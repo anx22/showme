@@ -1,0 +1,7 @@
+#include "resource.h"
+IDI_CHIP ICON "../../assets/icons/chip.ico"
+IDI_TRACE ICON "../../assets/icons/leiterbahn-s.ico"
+IDI_EYE ICON "../../assets/icons/auge.ico"
+IDI_NARROW ICON "../../assets/icons/engstelle.ico"
+IDR_FONT RCDATA "../../assets/Archivo.ttf"
+IDR_LICENSE_FONT RCDATA "../../assets/Archivo-OFL.txt"

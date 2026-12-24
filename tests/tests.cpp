@@ -1,10 +1,12 @@
-// Tests ohne Fremdbibliothek: Verlauf, Zahlenformat und jede Diagnoseregel mit Gegenprobe.
+// Tests ohne Fremdbibliothek: Verlauf, Zahlenformat, Einstellungen, Tray-Wahl und jede Diagnoseregel mit Gegenprobe.
 #include <cstdio>
 #include <cwchar>
 #include <memory>
 #include "analysis/diagnosis.h"
 #include "core/format.h"
 #include "core/history.h"
+#include "core/settings.h"
+#include "ui/tray_icon.h"
 
 using namespace showme;
 
@@ -165,15 +167,67 @@ void rules() {
         CHECK(b->run(1).finding.severity == Severity::Critical);
         b->s.gpu.engines = Avail::Failed; CHECK(b->run(1).sensorLoss);
     }
+    {   // VRAM voll beim Rechnen statt beim Zeichnen: die stärkste Einheit zählt, nicht 3D
+        auto b = std::make_unique<Bench>(); b->s.at(Metric::Gpu3D) = 0; b->s.at(Metric::GpuCompute) = 90; b->run(20);
+        b->s.at(Metric::GpuVram) = 98; b->s.at(Metric::GpuCopy) = 60; b->s.at(Metric::GpuCompute) = 50; b->run(10);
+        CHECK(b->on(Rule::VramFull));
+    }
     {   // Fehlende Werte lösen nie etwas aus
         auto b = std::make_unique<Bench>(); b->s.clear(); b->s.diskCount = b->s.netCount = 0;
         CHECK(b->run(60).active == 0 && b->a.current().load == Load::Normal);
     }
 }
 
+void settings() {
+    Settings s;
+    CHECK(stepped(Step::InternetDown, 0, 1) == 5 && stepped(Step::InternetDown, 0, -1) == 0);
+    CHECK(stepped(Step::InternetDown, 250, 1) == 300 && stepped(Step::InternetDown, 250, -1) == 200);
+    CHECK(stepped(Step::InternetDown, 260, -1) == 250 && stepped(Step::InternetDown, 10000, 1) == 10000);
+    CHECK(stepped(Step::Vram, 99, 1) == 99 && stepped(Step::GpuHot, 60, -1) == 60);
+    stepValue(s, Step::GpuHot) = 75;
+    CHECK(s.limits.gpuHotC == 75);
+}
+
+// Welche Ressource zeigt das Tray-Icon?
+void trayChoice() {
+    Snapshot s; s.clear(); s.diskCount = s.netCount = 0;
+    Diagnosis d; d.load = Load::Normal;
+    Dominant pick;
+    auto at = [&](int64_t slot) { s.slot = slot; return pick.update(s, d); };
+    s.at(Metric::CpuTotal) = 40; s.at(Metric::Gpu3D) = 45;
+    for (int i = 0; i < 10; ++i) CHECK(at(i) == Resource::Cpu);       // fünf Punkte Vorsprung reichen nicht
+    s.at(Metric::Gpu3D) = 90;
+    CHECK(at(10) == Resource::Cpu && at(12) == Resource::Cpu && at(13) == Resource::Gpu);
+    s.at(Metric::MemUsed) = 85; s.at(Metric::Gpu3D) = 20;             // belegter Speicher allein bestimmt nichts
+    for (int i = 14; i < 20; ++i) CHECK(at(i) != Resource::Ram);
+    d.finding.severity = Severity::Warning; d.finding.rule = Rule::MemoryPressure;
+    CHECK(at(20) == Resource::Ram);                                   // ein Befund gilt sofort
+    d.finding.severity = Severity::None; d.load = Load::Idle;
+    CHECK(at(21) == Resource::Cpu);
+}
+
+// Das Bild muss in jeder Größe und jedem Zustand innerhalb der Fläche liegen und bei mehr Last voller werden.
+void trayPictures() {
+    TrayPicture p;
+    for (int n : {16, 20, 24, 28, 32, 40, 48, 64}) for (int r = 0; r < kResources; ++r) {
+        auto filled = [&](float v, TrayState state) {
+            p.draw(n, static_cast<Resource>(r), v, state, kDark);
+            int count = 0;
+            for (int i = 0; i < n * n; ++i) count += p.pixel[i] != 0;
+            return count;
+        };
+        const int empty = filled(0, TrayState::Normal), half = filled(50, TrayState::Normal), full = filled(100, TrayState::Normal);
+        CHECK(empty > 0 && half > empty && full > half && full < n * n);
+        CHECK(filled(kMissing, TrayState::Missing) > 0 && filled(100, TrayState::Critical) > 0);
+    }
+}
+
 } // namespace
 
 int main() {
+    settings();
+    trayChoice();
+    trayPictures();
     formats();
     history();
     rules();

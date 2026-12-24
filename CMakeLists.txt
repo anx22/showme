@@ -19,6 +19,7 @@ add_compile_options($<$<CONFIG:Release>:/Brepro>)
 add_library(showme_core STATIC
   src/core/history.cpp
   src/core/format.cpp
+  src/core/settings.cpp
   src/sensors/perflib.cpp
   src/sensors/cpu.cpp
   src/sensors/memory.cpp
@@ -32,10 +33,31 @@ add_library(showme_core STATIC
 target_include_directories(showme_core PUBLIC src)
 target_link_libraries(showme_core PUBLIC ntdll gdi32 advapi32 iphlpapi cfgmgr32 ws2_32 mincore)
 
+add_library(showme_ui STATIC
+  src/ui/canvas.cpp
+  src/ui/icons.cpp
+  src/ui/theme.cpp
+  src/ui/model.cpp
+  src/ui/view.cpp
+  src/ui/quick.cpp
+  src/ui/detail.cpp
+  src/ui/settings_page.cpp
+  src/ui/tray_icon.cpp)
+target_compile_definitions(showme_ui PUBLIC SHOWME_VERSION=L"${PROJECT_VERSION}")
+target_link_libraries(showme_ui PUBLIC showme_core d2d1 dwrite user32)
+
+add_executable(ShowMe WIN32 src/app/main.cpp src/app/flyout.cpp src/app/access.cpp src/app/app.rc src/app/app.manifest)
+target_link_libraries(ShowMe PRIVATE showme_ui dwmapi shell32 ole32 oleaut32 uiautomationcore delayimp)
+# Zeichnen, Schrift und Bedienungshilfen lädt erst das geöffnete Fenster und gibt sie danach wieder frei.
+target_link_options(ShowMe PRIVATE /DELAY:UNLOAD /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll /DELAYLOAD:uiautomationcore.dll /DELAYLOAD:dwmapi.dll /DELAYLOAD:oleaut32.dll)
+
+add_executable(showme_preview tools/preview.cpp src/ui/assets.rc)
+target_link_libraries(showme_preview PRIVATE showme_ui)
+
 add_executable(showme_probe tools/probe.cpp)
 target_link_libraries(showme_probe PRIVATE showme_core)
 
 enable_testing()
 add_executable(showme_tests tests/tests.cpp)
-target_link_libraries(showme_tests PRIVATE showme_core)
+target_link_libraries(showme_tests PRIVATE showme_ui)
 add_test(NAME showme_tests COMMAND showme_tests)

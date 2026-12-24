@@ -5,6 +5,24 @@ namespace showme {
 
 History::History() {
     for (auto& row : data_) std::fill(std::begin(row), std::end(row), kMissing);
+    for (auto& row : cores_) std::fill(std::begin(row), std::end(row), uint8_t{255});
+}
+
+void History::pushCores(int64_t slot, int covers, const float* percent, int count) {
+    if (slot < 0) return;
+    // Alles seit der letzten Eintragung wird erst Lücke; nur die gemessenen Sekunden erhalten Werte.
+    const int gap = coresNewest_ < 0 ? kCoreSeconds : static_cast<int>(std::clamp<int64_t>(slot - coresNewest_, 0, kCoreSeconds));
+    for (int age = 0; age < gap; ++age)
+        if (slot - age >= 0) std::fill_n(cores_[(slot - age) % kCoreSeconds], kMaxCpus, uint8_t{255});
+    for (int age = 0; age < std::min(gap, std::max(covers, 1)) && slot - age >= 0; ++age)
+        for (int i = 0; i < std::min(count, kMaxCpus); ++i) cores_[(slot - age) % kCoreSeconds][i] = static_cast<uint8_t>(std::clamp(percent[i], 0.f, 100.f) + 0.5f);
+    coresNewest_ = slot;
+}
+
+float History::core(int cpu, int age) const {
+    if (age < 0 || age >= kCoreSeconds || coresNewest_ - age < 0) return kMissing;
+    const uint8_t v = cores_[(coresNewest_ - age) % kCoreSeconds][cpu];
+    return v == 255 ? kMissing : static_cast<float>(v);
 }
 
 void History::push(int64_t slot, int covers, const float (&values)[kMetricCount]) {

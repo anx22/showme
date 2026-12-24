@@ -26,10 +26,17 @@ public:
     struct Window { float mean = kMissing, min = kMissing, max = kMissing; int count = 0; };
     Window window(int metric, int seconds) const;
 
+    // Auslastung je logischem Prozessor über die letzte Minute, ganze Prozent, 255 = Lücke.
+    static constexpr int kCoreSeconds = 60;
+    void pushCores(int64_t slot, int covers, const float* percent, int count);
+    float core(int cpu, int age) const;
+
 private:
     static int cell(int64_t slot) { return static_cast<int>(slot % kSeconds); }
     int64_t newest_ = -1;
     float data_[kMetricCount][kSeconds];
+    int64_t coresNewest_ = -1;
+    uint8_t cores_[kCoreSeconds][kMaxCpus];
 };
 
 } // namespace showme

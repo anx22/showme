@@ -226,6 +226,7 @@ void GpuSensor::sampleVendor(Snapshot& s) {
         s.at(Metric::GpuPcieRx) = n.rxGBs;
         s.at(Metric::GpuPcieTx) = n.txGBs;
         const float top = std::max(n.rxGBs, n.txGBs);
+        if (g.pcieTheoretical > 0) s.at(Metric::GpuPcieLoad) = clampPercent(100.0 * top / g.pcieTheoretical);
         if (!has(g.pciePeak) || top > g.pciePeak) g.pciePeak = top;
     }
 }

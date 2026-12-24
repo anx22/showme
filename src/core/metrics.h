@@ -36,6 +36,7 @@ enum class Metric : uint16_t {
     GpuMemCtl,      // %
     GpuPcieRx,      // GB/s zur GPU
     GpuPcieTx,      // GB/s von der GPU
+    GpuPcieLoad,    // % der stärkeren Richtung an der Verbindung, wie sie beim Messen ausgehandelt war
     GpuPower,       // W
     GpuTemp,        // °C
     GpuClock,       // MHz
@@ -43,7 +44,7 @@ enum class Metric : uint16_t {
 };
 
 enum class DiskMetric : uint16_t { Read, Write, Active, Latency, Queue, Iops, Count }; // MB/s, MB/s, %, ms, -, 1/s
-enum class NetMetric : uint16_t { Down, Up, Count };                                    // Mbit/s
+enum class NetMetric : uint16_t { Down, Up, Errors, Count };                            // Mbit/s, Mbit/s, Fehler und Verwerfungen je s
 
 inline constexpr int kFixed = static_cast<int>(Metric::FixedCount);
 inline constexpr int kDiskBase = kFixed;

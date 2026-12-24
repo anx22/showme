@@ -152,8 +152,10 @@ const Diagnosis& Analyzer::update(const Snapshot& s, const History& h) {
         const State& st = state_[static_cast<int>(Rule::VramFull)];
         const int64_t began = st.on ? st.finding.since : st.trueSince;
         const int age = static_cast<int>(std::clamp<int64_t>(began < 0 ? 0 : t - began, 0, 500));
-        f.after = mean(h, Metric::Gpu3D, 5);
-        f.before = meanBefore(h, Metric::Gpu3D, age + 3, 20);
+        // Die Last kann je nach Treiber unter 3D oder Compute stehen, deshalb zählt die höchste Einheit.
+        f.after = gpu5;
+        f.before = kMissing;
+        for (Metric m : kGpuUnits) f.before = larger(f.before, meanBefore(h, m, age + 3, 20));
         if (!has(f.before) || !has(f.after) || f.before - f.after < 10) f.before = kMissing;  // keine belegte Folge
         judge(Rule::VramFull, t, over(vram, L.vramPercent) && moving && over(gpu10, 5), over(vram, L.vramPercent - 3), 5, 10, f);
     }

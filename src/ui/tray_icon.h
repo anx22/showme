@@ -1,0 +1,31 @@
+// Tray-Icon: Piktogramm der bestimmenden Ressource auf dem Pixelraster, dazu die Wahl dieser Ressource.
+#pragma once
+#include <windows.h>
+#include "analysis/diagnosis.h"
+#include "ui/icons.h"
+#include "ui/theme.h"
+
+namespace showme {
+
+enum class TrayState : uint8_t { Normal, Warning, Critical, Paused, Missing };
+
+struct TrayPicture {
+    static constexpr int kMaxSize = 64;
+    int size = 0;
+    uint32_t pixel[kMaxSize * kMaxSize]{};  // vormultipliziertes BGRA
+    void draw(int size, Resource r, float percent, TrayState state, const Theme& theme);
+    HICON icon() const;
+};
+
+float trayLoad(const Snapshot& s, Resource r);
+
+// Wechselt erst, wenn eine andere Ressource drei Sekunden lang mindestens zehn Punkte höher liegt.
+class Dominant {
+public:
+    Resource update(const Snapshot& s, const Diagnosis& d);
+private:
+    Resource now_ = Resource::Cpu, rival_ = Resource::Count;
+    int64_t rivalSince_ = 0;
+};
+
+} // namespace showme

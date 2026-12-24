@@ -7,7 +7,7 @@
 [Projektseite](https://anx22.github.io/showme/de/) · [Funktionsweise (Englisch)](docs/how-it-works.md) · [Leitfaden zu Engpässen](docs/bottlenecks.de.md) · [English](README.md)
 
 > [!IMPORTANT]
-> Das vollständige Programm liegt in diesem Repository, und du kannst es [selbst bauen](#selbst-bauen). Einen Download gibt es noch nicht. Über **Watch → Custom → Releases** erfährst du von der ersten Veröffentlichung.
+> **[Vorabversion 0.1.0 herunterladen](https://github.com/anx22/showme/releases/tag/v0.1.0)**, entpacken und `ShowMe.exe` starten. Nötig ist Windows 11 x64, aber keine Installation und keine Adminrechte. Getestet ist sie bisher nur auf einem Rechner, siehe [Was noch ungetestet ist](#was-noch-ungetestet-ist).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/quick-view-de-dark.png">
@@ -15,6 +15,16 @@
 </picture>
 
 *Die Quick View während einer Aufgabe in der Unreal Engine: echte Messwerte, gezeichnet vom Code des Programms.*
+
+## Windows warnt möglicherweise
+
+Das Programm ist noch nicht signiert. Beim ersten Start kann deshalb die Meldung „Der Computer wurde durch Windows geschützt“ erscheinen. Bevor du **Weitere Informationen → Trotzdem ausführen** wählst, vergleiche die Prüfsumme der ZIP-Datei mit `SHA256SUMS.txt` von der Release-Seite:
+
+```powershell
+Get-FileHash .\ShowMe-0.1.0-win-x64.zip -Algorithm SHA256
+```
+
+Weichen die Werte voneinander ab, starte das Programm nicht.
 
 ## Warum noch ein Systemmonitor?
 
@@ -82,14 +92,27 @@ Prozessoren verraten ihre Temperatur nur einem Kernel-Treiber. Show Me liefert k
 
 ## Eigenverbrauch
 
-Das sind Zielwerte für den Betrieb in der Traybar. Die Messwerte stammen später aus dem Testbericht des Release-Builds.
+Gemessen in der Traybar über 60 Minuten auf einem Ryzen 5 5600X mit RTX 4080, während andere Programme den Rechner auslasteten.
 
 | | Ziel | Gemessen |
 |---|---|---|
-| CPU im Durchschnitt | unter 0,1 % der Gesamtkapazität | noch nicht gemessen |
-| Private Working Set | unter 15 MB, möglichst unter 5 MB | noch nicht gemessen |
-| GPU | praktisch 0 % | noch nicht gemessen |
-| Schreibzugriffe | keine kontinuierlichen | noch nicht gemessen |
+| CPU im Durchschnitt | unter 0,1 % der Gesamtkapazität | 0,015 % |
+| Private Working Set | unter 15 MB, möglichst unter 5 MB | im Mittel 2,0 MB, höchstens 4,0 MB |
+| GPU | praktisch 0 % | keine GPU-Einheit belegt |
+| Schreibzugriffe | keine kontinuierlichen | 0 Byte |
+
+Der einstündige Lauf maß den Stand kurz vor der englischen Oberfläche und der CPU-Temperatur. Ein Kontrolllauf über 15 Minuten mit der veröffentlichten Datei ergab 0,013 % CPU und höchstens 2,4 MB.
+
+Bei offenem Fenster braucht Show Me mehr: 0,2 bis 0,3 % CPU und 12 bis 15 MB, dazu rund 20 MB für den Hilfsprozess, der die NVIDIA-Werte liest. Einzelheiten stehen im [Messbericht](docs/measurements.de.md), auch der Vergleich der Messwerte mit Windows und `nvidia-smi`.
+
+## Was noch ungetestet ist
+
+- Grafikkarten von AMD und Intel, Prozessoren von Intel und überhaupt jeder andere Rechner als der oben genannte
+- echter Standby, ein Neustart des Explorers und ein Wechsel des Netzwerkadapters
+- lange Sitzungen mit Rendering, Videoschnitt oder Netzwerktransfers sowie eine Laufzeit über mehrere Tage
+- CPU-Temperatur: andere Ryzen-Generationen, ein Windows-Neustart mit eingerichtetem Dienst und der Vergleich mit einem zweiten Messprogramm
+
+Probierst du etwas davon aus, hilft [eine kurze Rückmeldung](https://github.com/anx22/showme/issues), auch wenn alles klappt.
 
 ## Grundsätze
 
@@ -118,8 +141,6 @@ Ein eigenes Kommandozeilenwerkzeug gibt alle Sensoren und ihre Verfügbarkeit au
 ./build/Release/showme_probe.exe info
 ./build/Release/showme_probe.exe watch 30
 ```
-
-Entwickelt wird auf einer NVIDIA RTX 4080. Andere Grafikkarten sind bisher ungetestet.
 
 Show Me wurde mit Claude entwickelt, einem KI-Modell von Anthropic.
 

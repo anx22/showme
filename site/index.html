@@ -39,7 +39,7 @@
   <h1>See what is holding your workstation back</h1>
   <div class="lead">
     <p>Show Me is a system monitor for the Windows 11 tray, made for 3D, rendering and video work. It puts CPU, GPU, VRAM, PCIe and drives on one time axis, so the moment one of them slows the others down is plain to see.</p>
-    <div class="act"><a class="button" href="https://github.com/anx22/showme">Get the source on GitHub</a><span>Ready to build yourself. There is no download yet.</span></div>
+    <div class="act"><a class="button" href="https://github.com/anx22/showme/releases/tag/v0.1.0">Download the preview</a><span>Version 0.1.0 for Windows 11 x64. Tested on one computer so far.</span></div>
   </div>
 </div>
 
@@ -104,14 +104,14 @@
 </section>
 
 <section class="body" id="footprint">
-  <header><h2>A monitor shouldn’t be part of the load</h2><p>These are the targets for running in the tray. Measured values will appear next to them once the release build has been tested, whether or not they meet the target.</p></header>
+  <header><h2>A monitor shouldn’t be part of the load</h2><p>Measured in the tray over 60 minutes on a Ryzen 5 5600X with an RTX 4080, just before the last two features were added; a 15-minute check of the released file confirms it. An open window needs 12 to 15 MB, plus about 20 MB for NVIDIA readings.</p><p><a href="https://github.com/anx22/showme/blob/main/docs/measurements.md">Read the measurement report</a></p></header>
   <table>
     <thead><tr><th scope="col">In the tray</th><th scope="col">Target</th><th scope="col">Measured</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Average CPU use</th><td data-label="Target">under 0.1% of total capacity</td><td data-label="Measured">not yet measured</td></tr>
-      <tr><th scope="row">Private working set</th><td data-label="Target">under 15 MB, ideally under 5 MB</td><td data-label="Measured">not yet measured</td></tr>
-      <tr><th scope="row">GPU use</th><td data-label="Target">practically 0%</td><td data-label="Measured">not yet measured</td></tr>
-      <tr><th scope="row">Disk writes</th><td data-label="Target">no continuous writes</td><td data-label="Measured">not yet measured</td></tr>
+      <tr><th scope="row">Average CPU use</th><td data-label="Target">under 0.1% of total capacity</td><td data-label="Measured">0.015%</td></tr>
+      <tr><th scope="row">Private working set</th><td data-label="Target">under 15 MB, ideally under 5 MB</td><td data-label="Measured">2.0 MB on average, 4.0 MB at most</td></tr>
+      <tr><th scope="row">GPU use</th><td data-label="Target">practically 0%</td><td data-label="Measured">no GPU engine in use</td></tr>
+      <tr><th scope="row">Disk writes</th><td data-label="Target">no continuous writes</td><td data-label="Measured">0 bytes</td></tr>
     </tbody>
   </table>
 </section>
@@ -120,7 +120,10 @@
   <header><h2>Questions</h2></header>
   <dl class="pairs">
     <div><dt>Does it send data anywhere?</dt><dd>No. The design rules out telemetry and cloud services. Readings stay on your computer.</dd></div>
-    <div><dt>How do I install it?</dt><dd>You don’t have to: it is a single portable EXE. Until the first release you build it yourself with one command, using Visual Studio 2022. The interface follows your Windows language, in English or German. Show Me is written in C++23 directly on Win32 and Direct2D, without Electron, WebView or .NET.</dd></div>
+    <div><dt>How do I install it?</dt><dd>You don’t have to. Unpack the ZIP and start ShowMe.exe; administrator rights aren’t needed. The interface follows your Windows language, in English or German. Show Me is written in C++23 directly on Win32 and Direct2D, without Electron, WebView or .NET.</dd></div>
+    <div><dt>Why does Windows warn me?</dt><dd>The program isn’t signed yet, so Windows may show “Windows protected your PC”. Compare the checksum of the ZIP with SHA256SUMS.txt on the release page. If they match, choose “More info” and “Run anyway”. <a href="https://github.com/anx22/showme#windows-may-warn-you">How to check it</a></dd></div>
+    <div><dt>Can it show the CPU temperature?</dt><dd>On AMD Ryzen, yes, if the <a href="https://pawnio.eu">PawnIO</a> driver is already installed, for example because of FanControl or LibreHardwareMonitor. You switch it on in the settings. Windows then asks for administrator rights once and sets up a small service, which disappears again when you switch it off. Intel processors aren’t supported yet.</dd></div>
+    <div><dt>What is still untested?</dt><dd>AMD and Intel graphics cards, Intel processors, real standby, an Explorer restart, a change of network adapter, long render sessions and running for several days. <a href="https://github.com/anx22/showme/issues">Reports from other computers</a> help a lot.</dd></div>
     <div><dt>Which graphics cards does it support?</dt><dd>Load, VRAM and temperature come from Windows itself, whatever the make. Clock, PCIe throughput and the reasons for throttling are available for NVIDIA only. Development happens on an RTX 4080; other cards are untested so far.</dd></div>
     <div><dt>Why is my GPU not at 100% while rendering?</dt><dd>Often something upstream is the limit: a single CPU core, full VRAM or a slow drive. <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.md">The bottleneck guide</a> shows how to tell them apart, even without Show Me.</dd></div>
     <div><dt>What does it cost?</dt><dd>Nothing. The source code is available under GPL-3.0: you may use, change and share it, and modified versions you pass on must stay open.</dd></div>

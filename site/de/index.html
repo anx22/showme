@@ -39,7 +39,7 @@
   <h1>Sieh, was deine Workstation ausbremst</h1>
   <div class="lead">
     <p>Show Me ist ein Systemmonitor für die Traybar von Windows 11, gemacht für 3D, Rendering und Videoschnitt. CPU, GPU, VRAM, PCIe und Laufwerke liegen auf einer Zeitachse. So siehst du den Moment, in dem eine Ressource die anderen aufhält.</p>
-    <div class="act"><a class="button" href="https://github.com/anx22/showme">Quellcode auf GitHub</a><span>Du kannst es selbst bauen. Einen Download gibt es noch nicht.</span></div>
+    <div class="act"><a class="button" href="https://github.com/anx22/showme/releases/tag/v0.1.0">Vorabversion herunterladen</a><span>Version 0.1.0 für Windows 11 x64. Bisher auf einem Rechner getestet.</span></div>
   </div>
 </div>
 
@@ -104,14 +104,14 @@
 </section>
 
 <section class="body" id="footprint">
-  <header><h2>Ein Monitor soll nicht selbst zur Last werden</h2><p>Das sind die Zielwerte für den Betrieb in der Traybar. Sobald der Release-Build getestet ist, stehen die Messwerte daneben, auch wenn sie das Ziel verfehlen.</p></header>
+  <header><h2>Ein Monitor soll nicht selbst zur Last werden</h2><p>Gemessen in der Traybar über 60 Minuten auf einem Ryzen 5 5600X mit RTX 4080, kurz vor den letzten beiden Funktionen; ein Kontrolllauf über 15 Minuten mit der veröffentlichten Datei bestätigt die Werte. Ein offenes Fenster braucht 12 bis 15 MB, dazu rund 20 MB für die NVIDIA-Werte.</p><p><a href="https://github.com/anx22/showme/blob/main/docs/measurements.de.md">Zum Messbericht</a></p></header>
   <table>
     <thead><tr><th scope="col">In der Traybar</th><th scope="col">Ziel</th><th scope="col">Gemessen</th></tr></thead>
     <tbody>
-      <tr><th scope="row">CPU im Durchschnitt</th><td data-label="Ziel">unter 0,1 % der Gesamtkapazität</td><td data-label="Gemessen">noch nicht gemessen</td></tr>
-      <tr><th scope="row">Private Working Set</th><td data-label="Ziel">unter 15 MB, möglichst unter 5 MB</td><td data-label="Gemessen">noch nicht gemessen</td></tr>
-      <tr><th scope="row">GPU</th><td data-label="Ziel">praktisch 0 %</td><td data-label="Gemessen">noch nicht gemessen</td></tr>
-      <tr><th scope="row">Schreibzugriffe</th><td data-label="Ziel">keine kontinuierlichen</td><td data-label="Gemessen">noch nicht gemessen</td></tr>
+      <tr><th scope="row">CPU im Durchschnitt</th><td data-label="Ziel">unter 0,1 % der Gesamtkapazität</td><td data-label="Gemessen">0,015 %</td></tr>
+      <tr><th scope="row">Private Working Set</th><td data-label="Ziel">unter 15 MB, möglichst unter 5 MB</td><td data-label="Gemessen">im Mittel 2,0 MB, höchstens 4,0 MB</td></tr>
+      <tr><th scope="row">GPU</th><td data-label="Ziel">praktisch 0 %</td><td data-label="Gemessen">keine GPU-Einheit belegt</td></tr>
+      <tr><th scope="row">Schreibzugriffe</th><td data-label="Ziel">keine kontinuierlichen</td><td data-label="Gemessen">0 Byte</td></tr>
     </tbody>
   </table>
 </section>
@@ -120,7 +120,10 @@
   <header><h2>Fragen</h2></header>
   <dl class="pairs">
     <div><dt>Überträgt es Daten?</dt><dd>Nein. Telemetrie und Cloud-Dienste sind von vornherein ausgeschlossen. Messwerte bleiben auf deinem Rechner.</dd></div>
-    <div><dt>Wie wird es installiert?</dt><dd>Gar nicht, es ist eine einzelne portable EXE. Bis zur ersten Veröffentlichung baust du sie mit einem Befehl selbst, nötig ist Visual Studio 2022. Die Oberfläche folgt der Windows-Sprache, auf Deutsch oder Englisch. Geschrieben ist es in C++23 direkt auf Win32 und Direct2D, ohne Electron, WebView oder .NET.</dd></div>
+    <div><dt>Wie wird es installiert?</dt><dd>Gar nicht. ZIP entpacken und ShowMe.exe starten; Adminrechte sind nicht nötig. Die Oberfläche folgt der Windows-Sprache, auf Deutsch oder Englisch. Geschrieben ist es in C++23 direkt auf Win32 und Direct2D, ohne Electron, WebView oder .NET.</dd></div>
+    <div><dt>Warum warnt Windows?</dt><dd>Das Programm ist noch nicht signiert, deshalb kann „Der Computer wurde durch Windows geschützt“ erscheinen. Vergleiche die Prüfsumme der ZIP-Datei mit SHA256SUMS.txt auf der Release-Seite. Stimmen sie überein, wähle „Weitere Informationen“ und „Trotzdem ausführen“. <a href="https://github.com/anx22/showme/blob/main/README.de.md#windows-warnt-möglicherweise">So prüfst du es</a></dd></div>
+    <div><dt>Zeigt es die CPU-Temperatur?</dt><dd>Bei AMD Ryzen ja, wenn der Treiber <a href="https://pawnio.eu">PawnIO</a> schon installiert ist, etwa durch FanControl oder LibreHardwareMonitor. Eingeschaltet wird sie in den Einstellungen. Windows fragt dann einmal nach Adminrechten und richtet einen kleinen Dienst ein, der beim Ausschalten wieder verschwindet. Intel-Prozessoren werden noch nicht unterstützt.</dd></div>
+    <div><dt>Was ist noch ungetestet?</dt><dd>Grafikkarten von AMD und Intel, Prozessoren von Intel, echter Standby, ein Neustart des Explorers, ein Wechsel des Netzwerkadapters, lange Render-Sitzungen und eine Laufzeit über mehrere Tage. <a href="https://github.com/anx22/showme/issues">Rückmeldungen von anderen Rechnern</a> helfen sehr.</dd></div>
     <div><dt>Welche Grafikkarten werden unterstützt?</dt><dd>Last, VRAM und Temperatur liefert Windows selbst, unabhängig vom Hersteller. Takt, PCIe-Durchsatz und Drosselgründe gibt es nur bei NVIDIA. Entwickelt wird auf einer RTX 4080; andere Karten sind bisher ungetestet.</dd></div>
     <div><dt>Warum ist meine GPU beim Rendern nicht bei 100 %?</dt><dd>Oft liegt die Grenze davor: bei einem einzelnen CPU-Kern, vollem VRAM oder einem langsamen Laufwerk. Der <a href="https://github.com/anx22/showme/blob/main/docs/bottlenecks.de.md">Leitfaden zu Engpässen</a> zeigt, wie du sie unterscheidest, auch ohne Show Me.</dd></div>
     <div><dt>Was kostet es?</dt><dd>Nichts. Der Quellcode steht unter GPL-3.0: Du darfst ihn nutzen, ändern und weitergeben; weitergegebene Abwandlungen müssen offen bleiben.</dd></div>

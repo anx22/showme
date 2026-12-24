@@ -15,6 +15,9 @@ add_compile_options($<$<CONFIG:Release>:/O1> $<$<CONFIG:Release>:/GL> $<$<CONFIG
 add_link_options($<$<CONFIG:Release>:/LTCG> $<$<CONFIG:Release>:/OPT:REF,ICF> /INCREMENTAL:NO
                  $<$<CONFIG:Release>:/Brepro> /CETCOMPAT)
 add_compile_options($<$<CONFIG:Release>:/Brepro>)
+# Ordnerpfade gehen sonst in die Reihenfolge der Konstanten ein; so liefert jeder Ordner dieselbe EXE.
+file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}" SOURCE_ROOT)
+add_compile_options(/experimental:deterministic "/pathmap:${SOURCE_ROOT}=.")
 
 add_library(showme_core STATIC
   src/core/history.cpp
